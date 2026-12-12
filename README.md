@@ -1,0 +1,145 @@
+﻿# Physics Companion
+
+面向大学物理课程的本地学习工作台。你可以导入讲义，在原文与 Tutor 对话之间切换，核对公式、推导和资料出处。默认使用本地模式。无需 API Key 即可阅读、检索和体验示例教学。
+
+## 核心功能
+
+- 工作台支持多课程、章节切换、对话草稿、Markdown、LaTeX、公式及代码复制。
+- 简洁解答、深入理解、习题推导、讲义学习四种回答模式与 Beginner、Standard、Expert 三档强度独立设置。只有主动触发深度分析才使用高级模型。
+- 独立知识库支持 PDF、DOCX、Markdown 和 TXT。可按课程、章节、类型筛选，按关键词、符号和术语检索。点击结果在新标签页定位，保留原搜索列表。
+- PDF 支持翻页、跳转、缩放、文字选择和匹配高亮。点击示例第 2 页可预览原件，搜索“振动周期”可定位第 3 页。没有 OCR，扫描件可能无法搜索。DOCX 只提取正文，按段落引用。
+- 提示词支持全局、课程和单次偏好。修改前可预览，确认后才应用。离线模式采用规则检索与示例回答，不能自由生成任意问题的答案。
+
+## 技术栈与结构
+
+前端使用 React 19、Vite 6、KaTeX、Markdown-it、PDF.js、fflate 和 idb-keyval。可选后端使用 Python、FastAPI、Uvicorn 和 HTTPX，调用 OpenAI 兼容的对话接口。当前版本使用浏览器存储，不要求安装数据库或向量服务。
+
+~~~text
+frontend/
+  index.html              Vite 入口
+  src/
+    main.jsx, App.jsx     React 挂载、路由和会话
+    tutor.js, Prompts.jsx 回答策略和提示词
+    Library.jsx, Reader.jsx, documents.js, search.js
+                          资料管理、原文阅读、提取和检索
+    Context.jsx           工作台与知识库关联
+    Rich.jsx, style.css   数学排版与样式
+    data.js, pages.json, oscillator.pdf
+                          内置示例与原文
+  package.json, package-lock.json, vite.config.js
+  test.mjs, preview.mjs   回归测试和离线打包
+backend/
+  app.py                  同源接口与静态文件服务
+  requirements.txt        后端依赖
+  test_app.py             路由和模拟模型测试
+docs/GITHUB-READY.md      文件分类、安全检查和协作边界
+.env.example              空白配置模板
+start.cmd, start-ai.cmd   Windows 启动脚本
+~~~
+
+## 环境与安装
+
+建议使用 Node.js 22.16 或兼容的新版本及 npm。启用后端时使用 Python 3.11 以上，当前已在 Python 3.14 验证。协作需要 Git。建议使用近期版本的 Edge 或 Chrome。以下命令以仓库根目录为起点，Windows 使用 PowerShell。全新克隆不含本机便携工具和依赖。
+
+### 1. 安装并启动前端
+
+~~~powershell
+cd frontend
+npm.cmd ci
+npm.cmd run dev
+~~~
+
+打开终端显示的本机地址，通常为 http://127.0.0.1:5173/ 。按 Ctrl+C 停止。Windows 安装依赖后也可双击根目录的 start.cmd。macOS 和 Linux 使用 npm 代替 npm.cmd。
+
+### 2. 构建离线版或后端需要的静态文件
+
+~~~powershell
+cd frontend
+npm.cmd run build
+~~~
+
+构建结果位于 frontend/dist。需要可双击的单文件时，改用 npm.cmd run offline，它会重新构建并生成根目录 Physics-Companion.html。离线版使用哈希路由，不启用在线 AI。直接打开源码 frontend/index.html 无法替代 Vite 服务。
+
+### 3. 安装可选后端
+
+先完成前端构建。推荐使用独立虚拟环境，以下命令无需激活环境。
+
+~~~powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+~~~
+
+macOS 和 Linux 使用 python3 -m venv .venv，后续将解释器路径替换为 .venv/bin/python。
+
+## API 配置与启动
+
+只做本地阅读时可以跳过配置。若要调用模型，在项目根目录创建自己的 .env。以下命令保留已有文件。
+
+~~~powershell
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
+~~~
+
+- DEEPSEEK_API_KEY 只填在本地 .env 或后端进程环境变量。不要填写到 .env.example、前端源码、VITE_ 变量、命令行参数、提交记录或截图中。
+- DEEPSEEK_BASE_URL 默认为 https://api.deepseek.com 。只使用你信任的 HTTPS 服务根地址，密钥会随请求发送到该地址。后端自动追加 /chat/completions。
+- 后端在启动时读取根目录 .env。已有进程环境变量优先。修改后重启服务。不要把 .env 放入 frontend 或 dist。
+
+~~~powershell
+.\.venv\Scripts\python.exe -m uvicorn backend.app:app --host 127.0.0.1 --port 8765
+~~~
+
+访问 http://127.0.0.1:8765/ ，在设置中填入账户支持的模型名称，主动启用在线 AI。前端的服务商和地址字段仅供预览，生效地址由后端配置。Windows 的 start-ai.cmd 使用当前 PATH 中的 Python，依赖安装到虚拟环境时可先激活它。当前开发机另有 .tools/api 便携依赖，按上面的显式解释器命令可避免混用。
+
+在线请求会发送问题、偏好、必要的上一轮节选和最多 2200 字符的匹配资料。提示词在线优化会发送提问及修改要求，不自动附带原文。基础校验检查逐字引文、页码、公式分隔符、部分符号冲突和推导步骤。失败时最多再请求一次。请核对物理结论，模型请求可能收费，当前未接入真实费用统计。
+
+## 个人数据与知识库
+
+- IndexedDB 中的 physics-companion / documents 保存导入原件与索引。相同课程、章节、类别和 SHA-256 的材料复用索引。重新分析、删除和新导入会更新本地资料库。
+- localStorage 保存提示词偏好、最近 60 条问题索引及来源定位。完整对话、草稿及在线开关保留在当前标签页内存中。
+- 缓存按浏览器及来源隔离。不同端口、localhost 与 127.0.0.1、单文件版和服务器版可能看不到彼此的数据。清理站点数据会删除缓存，请另外保留原件。单文件模式能否跨标签同步取决于浏览器。
+- 不要将个人讲义、导出的聊天记录或浏览器配置复制到项目源码中。需要在项目下暂存时放入已忽略的 local-data/。不要用 Git 分享学习数据。内置示例 PDF 和对应 pages.json 是程序依赖，不能替换成个人文件后提交。
+
+## 测试与验收
+
+在 frontend 运行 npm.cmd test，检查渲染、资料解析、引用、高亮、提示词、课程切换和模拟模型请求。运行 npm.cmd run build 后，在根目录执行以下命令。后端页面测试依赖构建产物。
+
+~~~powershell
+.\.venv\Scripts\python.exe -m unittest -v backend.test_app
+~~~
+
+请额外手动检查新标签页跳转、原文定位、草稿恢复和深浅色切换。用内置示例复现问题，避免把同学的资料贴进 Issue。
+
+## GitHub 协作
+
+首次公开或邀请同学前先检查 [提交范围与协作说明](docs/GITHUB-READY.md)。由一位维护者执行初始化；如已有仓库则跳过初始化，并先检查现有历史与远程地址。
+
+| 分支 | 用途 |
+| --- | --- |
+| main | 已验收的稳定版本，通过发布 PR 更新 |
+| dev | 两人集成与回归测试 |
+| feature/* | 从最新 dev 创建的单项功能分支 |
+
+开发者 A 主要负责 Tutor、提示词、推导策略及后端校验。开发者 B 主要负责知识库、文档提取、PDF 阅读与检索。App.jsx、Context.jsx、style.css、数据结构及跨模块测试由两人提前约定改动范围。本次保留现有结构。
+
+日常开发示例，先确保工作区没有未保存的修改。
+
+~~~bash
+git switch dev
+git pull --ff-only origin dev
+git switch -c feature/tutor-hints
+# 开发并完成测试后，只暂存本任务的文件
+git add frontend/src/tutor.js
+git diff --cached
+git commit -m "完善分级提示"
+git push -u origin feature/tutor-hints
+~~~
+
+在 GitHub 创建目标为 dev 的 Pull Request，附变更说明、测试结果和风险，由另一人评审。集成验收后再从 dev 向 main 提交发布 PR。建议为 main、dev 启用分支保护，禁止强制推送。锁文件随依赖声明一起提交。
+
+## 常见问题
+
+- **找不到 npm 或 Python**　安装相应运行环境并重开终端。Windows 可用 npm.cmd 避免 PowerShell 脚本策略影响。
+- **页面空白或后端返回 404**　确认在 frontend 完成构建，重启 FastAPI。修改前端源码后需要重新构建才能在 8765 看到更新。
+- **启用 AI 后请求失败**　检查是否在 FastAPI 同源页面、后端是否读取了 .env、模型名称和服务地址是否有效。不要在日志里打印密钥。
+- **找不到已导入材料**　先检查浏览器、协议、域名和端口。扫描件没有文字层时请查看原件。
+- **前端测试缺少 Canvas**　确保未省略 npm 可选依赖，使用锁文件执行 npm ci --include=optional。PDF.js 的 Node 测试可能报告标准字体或 Worker 取消警告，请同时核对退出码与断言。
+- **Git 忽略了示例 PDF**　检查 .gitignore 中对 frontend/src/oscillator.pdf 的精确例外，不要强制添加整个 PDF 目录。

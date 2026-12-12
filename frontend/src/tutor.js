@@ -1,0 +1,55 @@
+﻿import {retrieve,concepts} from './search'
+import {demo,levels,modes,courses} from './data'
+export const formats=['简洁解答','深入理解','习题推导','讲义学习']
+const rules=['给出原理、关键推导和结论，避免扩展。','说明原理、数学依据、适用条件及概念联系。','区分已知量、求解目标、定律、推导和结果检查。','优先解释指定资料的原文和推论，说明缺少的依据。']
+export function sourceFor(docs,chat,q){
+ const pinned=docs.find(d=>d.id===chat.attachment)
+ if(chat.attachment&&!pinned)return {}
+ const hit=retrieve(pinned?[pinned]:docs,q)[0]
+ const d=pinned||hit?.d
+ const i=pinned&&Number.isInteger(chat.page)?chat.page:hit?.i??0
+ const p=d?.pages[i]
+ if(!p||!courses[d.course]?.chapters[d.chapter])return {}
+ const raw=p.raw||p.text
+ const offset=Math.max(0,(hit?.i===i?hit.pos:0)-380)
+ return {d,i,p,excerpt:raw.slice(offset,offset+2200)}
+}
+export function buildInstruction({format,style,level,deep}){
+ return [formats[format],rules[format],modes[style],levels[level],
+ ['由直观图像出发，解释符号，拆小步骤。','直答且简短。','给出完整推导、极限和特殊情形。'][level],
+ deep?'深入复核条件、推导和其他方法。':'',
+ ['','只提引导性问题，不揭示答案。','只提供下一层提示。','完整作答。','先给训练题，等待用户作答。'][style]].join(' ')
+}
+export async function requestAI(payload){
+ const res=await fetch('/api/tutor',{method:'POST',headers:{'Content-Type':'application/json','X-Physics-Client':'workspace'},body:JSON.stringify(payload)})
+ if(!res.headers.get('content-type')?.includes('application/json'))throw Error('请启动 start-ai.cmd 并使用本地 AI 服务地址')
+ const data=await res.json()
+ if(!res.ok)throw Error(typeof data.detail==='string'?data.detail:'问题过长或模型配置无效')
+ return data
+}
+export function localAnswer({q,format,style,level,deep,step,preferences=''},src){
+ const {d,p,excerpt,i}=src
+ if(!d)return {answer:'没有找到可核对的原文。请补充题目条件、指定讲义或在设置中连接 AI。',basis:'本地检索'}
+ if(/仅给前置|不要直接|暂不作答|只给提示/.test(preferences))return {answer:'先检查前置知识：'+(concepts(q+' '+p.text).join('、')||p.title)+'。列出已知量与未知量，再确定适用条件。',basis:'本地提示'}
+ if(/完整推导|增加推导|中间步骤/.test(preferences))format=2
+ if(/优先参考|讲义为主/.test(preferences)&&format===0)format=3
+ if(!d.src){
+  const notes=[p.formula?'相关公式 $'+p.formula+'$':'请根据原文核对已知条件。',p.meaning||p.condition,p.steps,p.condition][format]
+  return {answer:notes||'当前只能定位原文。请连接 AI 进一步分析。',quote:excerpt.slice(0,280),basis:'资料摘录'}
+ }
+ if(style&&!deep&&i===1&&style!==4)return {answer:demo(level,style,false,step),basis:'本地教学示例'}
+ if(style===4&&!deep)return {answer:p.exercise,basis:'讲义练习'}
+ if((style===1||style===2)&&!deep)return {answer:style===1?p.exercise:'提示 · '+p.condition,basis:'讲义提示'}
+ if(format===3&&!deep)return {quote:p.text,answer:[p.steps,p.meaning,p.condition].join(' '),basis:'讲义解读'}
+ const math=['F=-kx','ma=-kx\\quad\\Rightarrow\\quad a=-\\frac{k}{m}x','\\omega^2=k/m\\quad\\Rightarrow\\quad T=2\\pi\\sqrt{m/k}'][i]
+ const proof=['在弹性限度内，形变量与力的大小成正比。取向右为正，弹簧施力方向与形变方向相反。','水平方向只有弹簧力。将胡克定律代入牛顿第二定律，两边除以质量。','将 $m\\ddot x=-kx$ 与 $\\ddot x+\\omega^2x=0$ 对照，再用 $T=2\\pi/\\omega$。'][i]
+ const check=['当位移为负，力为正。','在平衡位置，加速度为零，速度大小达到最大值。','质量变为四倍时，周期变为两倍。'][i]
+ const parts=[]
+ if(format===2)parts.push('**已知与目标**　'+['由位移 $x$ 和劲度系数 $k$ 求回复力。','由 $m,k,x$ 求加速度。','由 $m,k$ 求周期。'][i])
+ if(level===0)parts.push('把平衡位置看成零点。$x$ 表示偏移，$m$ 是质量，$k$ 表示弹簧的软硬程度。')
+ parts.push(proof,'$$'+math+'$$',p.text)
+ if(format===1||level===2||deep)parts.push('**适用条件**　'+p.condition+' '+p.meaning)
+ if(format===2||deep||level===2)parts.push('**检验**　'+check)
+ if(deep&&i===1)parts.push(demo(level,0,true,step))
+ return {answer:parts.join('\n\n'),basis:'示例讲义推导'}
+}

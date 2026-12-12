@@ -1,0 +1,11 @@
+﻿import {readFileSync, writeFileSync} from 'node:fs'
+const read = name => readFileSync('dist/'+name,'utf8')
+const html = read('index.html')
+ .replace(/<script [^>]*src="\/([^"]+)"[^>]*><\/script>/, (_,file)=>'<script type="module">'+read(file).replaceAll('</script','<\\/script')+'</script>')
+ .replace(/<link [^>]*href="\/([^"]+)"[^>]*>/, (_,file)=>'<style>'+read(file).replace(/url\(\/([^)]*)\)/g,(_,font)=>'url(data:font/'+font.split('.').pop()+';base64,'+readFileSync('dist/'+font).toString('base64')+')')+'</style>')
+if(html.includes('/assets/')) throw Error('External assets')
+const pdf = readFileSync('src/oscillator.pdf').toString('base64')
+if(!html.includes('data:application/pdf;base64,'+pdf)) throw Error('Missing embedded PDF')
+if(!html.includes('WorkerMessageHandler')||!html.includes('data:font/woff2')) throw Error('Missing offline dependencies')
+writeFileSync('../Physics-Companion.html',html)
+console.log('Verified embedded PDF, worker and fonts')
