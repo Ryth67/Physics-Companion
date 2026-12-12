@@ -1,7 +1,7 @@
-﻿import React,{useEffect,useState} from 'react'
+import React,{useEffect,useState} from 'react'
 import {courses,question,sampleDoc} from './data'
 import {Rich} from './Rich'
-import {url,readLink,concepts,retrieve} from './search'
+import {url,readLink,concepts,retrieve,documentVersion} from './search'
 import {locate} from './documents'
 
 export function saved(key,otherwise){
@@ -12,7 +12,8 @@ export function save(key,v){
 }
 export function remember(m){
  const list=saved('questions',[])
- save('questions',[{id:m.id,q:m.q,docId:m.docId,i:m.i},...list].slice(0,60))
+ const sources=m.references.map(ref=>({docId:ref.docId,i:ref.page-1,revision:ref.revision}))
+ save('questions',[{id:m.id,q:m.q,sources},...list].slice(0,60))
 }
 export function Source({d,i,term}){
  if(!d?.pages[i])return null
@@ -27,13 +28,13 @@ export function Links({doc,i,docs}){
  },[])
  const p=doc.pages[i],topics=concepts(p.text+' '+p.title+' '+(p.formula||''))
  const others=retrieve(docs.filter(d=>d!==doc),topics.join(' ')||p.title).slice(0,4)
- const tutor=(id='')=>url('',{doc:doc.id,p:i+1,course:doc.course,chapter:doc.chapter,id})
+ const tutor=(id='')=>url('',{doc:doc.id,p:i+1,course:doc.course,chapter:doc.chapter,revision:documentVersion(doc),id})
  return <>
  {topics.length>0&&<h3>{topics.join(' · ')}</h3>}
  {others.length>0&&<><h4>其他资料</h4>{others.map(a=><Source key={a.d.id+a.i} {...a}/>)}</>}
  <h4>AI Tutor</h4>
  <a className="source" href={tutor()} target="_blank" rel="noopener">围绕本页提问 ↗</a>
- {[...questions,{docId:'sample',i:1,q:question,id:'sample'}].filter(m=>m.docId===doc.id&&m.i===i).slice(0,6).map(m=><a className="source" key={m.id} href={tutor(m.id)} target="_blank" rel="noopener">{m.q} ↗</a>)}
+ {[...questions,{docId:'sample',i:1,q:question,id:'sample'}].filter(m=>(m.sources||[m]).some(ref=>ref.docId===doc.id&&ref.i===i&&(!ref.revision||ref.revision===documentVersion(doc)))).slice(0,6).map(m=><a className="source" key={m.id} href={tutor(m.id)} target="_blank" rel="noopener">{m.q} ↗</a>)}
  </>
 }
 export function Outline({course,chapter,select,history,chat,docs,format}){
@@ -52,7 +53,7 @@ export function Outline({course,chapter,select,history,chat,docs,format}){
 export function Context({chat,docs,format,course}){
  const m=chat.messages.at(-1)
  const q=m?.q||(chat.lesson?question:'')
- const d=docs.find(d=>d.id===(m?m.docId:chat.lesson?'sample':chat.attachment))
+ const d=docs.find(d=>(!m?.revision||m.revision===documentVersion(d))&&d.id===(m?m.docId:chat.lesson?'sample':chat.attachment))
  const i=m?m.i:chat.lesson?1:chat.page||0
  const p=d?.pages[i]
  const topics=concepts([q,m?.content,p?.text].join(' '))

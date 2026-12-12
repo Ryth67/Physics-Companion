@@ -1,10 +1,10 @@
-﻿import {Links} from './Context'
+import {Links} from './Context'
 import React,{useState,useEffect} from 'react'
-import {get,set,del,values,createStore} from 'idb-keyval'
-import {PanelLeft,Upload} from 'lucide-react'
+import {get,set,update,del,values,createStore} from 'idb-keyval'
+import {ArrowLeft,Upload,Search,Settings,Info,ChevronDown,X} from 'lucide-react'
 import {courses,sampleDoc,types} from './data'
-import {indexFile,locate} from './documents'
-import {readLink,params,retrieve} from './search'
+import {correctedPage,recognizePage,indexFile,locate,summary,pageInfo,labels} from './documents'
+import {readLink,params,retrieve,documentVersion} from './search'
 import Reader from './Reader'
 import {Rich} from './Rich'
 
@@ -34,11 +34,17 @@ export function useDocuments(){
    let doc=docs.find(d=>d.id===id)
    if(!doc&&db)doc=await get(id,db).catch(()=>null)
    if(doc&&!reindex){D(old=>[...old.filter(d=>d.id!==id),doc]);U('已复用本地索引');return doc}
+   const existing=doc
    doc={id,file,course,chapter,type,name:file.name,revision:crypto.randomUUID()}
-   doc.pages=await indexFile(doc)
+   doc.pages=await indexFile(doc,(n,total)=>U("正在解析 "+n+" / "+total+" 页"))
+   if(existing&&doc.pages.every(p=>p.status==='failed')){
+    U('重新分析失败，已保留原有索引。'+summary(doc.pages))
+    return
+   }
+   if(existing)doc.pages=doc.pages.map((page,i)=>existing.pages[i]?.corrected?existing.pages[i]:page)
    D(old=>[...old.filter(d=>d.id!==id),doc])
-   U('已建立本地索引')
-   try{if(!db)throw Error();await set(id,doc,db);notify()}catch{doc.temporary=true;U('本地缓存不可用，仅在本次会话保留')}
+   U(/\.pdf$/i.test(doc.name)?summary(doc.pages):'已建立本地索引')
+   try{if(!db)throw Error();await set(id,doc,db);notify()}catch{doc.temporary=true;U(message=>message+' · 本地缓存不可用，仅在本次会话保留')}
    return doc
   }catch(e){U('解析失败 · '+e.message)}
   finally{B(false)}
@@ -47,62 +53,132 @@ export function useDocuments(){
   try{if(db)await del(doc.id,db);D(old=>old.filter(d=>d.id!==doc.id));notify();U('已移除材料')}
   catch{U('无法删除本地缓存')}
  }
- return {docs,add,remove,status,busy}
+ async function correct(doc,index,text){
+  const pages=doc.pages.slice()
+  pages[index]=correctedPage(pages[index],text)
+  const next={...doc,pages,revision:crypto.randomUUID()}
+  if(db&&!doc.temporary){
+   await update(doc.id,current=>{
+    if(!current||documentVersion(current)!==documentVersion(doc))throw Error('讲义已变更，请重新打开')
+    return next
+   },db)
+   notify()
+  }
+  D(old=>old.map(d=>d.id===next.id?next:d))
+  U('校对已应用 · '+summary(pages)+(doc.temporary?' · 仅本次会话':''))
+  return next
+ }
+ return {docs,add,remove,status,busy,correct}
 }
 export function UploadField({submit,busy}){
  return <label className="upload" title="导入 PDF、DOCX、TXT 或 Markdown"><Upload/>选择文件<input type="file" hidden disabled={busy} accept=".pdf,.docx,.md,.markdown,.txt" onChange={e=>{const f=e.target.files[0];if(f)submit(f);e.target.value=''}}/></label>
 }
 
-export function Library({store,course,chapter}){
+function PageEditor({doc,index,save,cancel}){
+ const page=doc.pages[index]
+ const [text,T]=useState(page.raw??page.text),[busy,B]=useState(false),[error,E]=useState('')
+ const [controller]=useState(()=>new AbortController())
+ useEffect(()=>()=>controller.abort(),[controller])
+ async function run(action){
+  B(true);E('')
+  try{await action()}catch(err){E(err.message)}finally{B(false)}
+ }
+ return <div className="pageEditor">
+  <strong>校对第 {index+1} 页</strong>
+  <p>本机识别只处理当前页。请对照原件核对公式、符号与阅读顺序。</p>
+  <button disabled={busy} onClick={()=>run(async()=>T(await recognizePage(doc,index,controller.signal)))}>本地 OCR 识别</button>
+  <textarea aria-label="校对文本" maxLength={60000} disabled={busy} value={text} onChange={e=>T(e.target.value)}/>
+  {page.corrected&&<details><summary>首次提取文本</summary><pre>{page.originalRaw||'无文字层'}</pre></details>}
+  <div className="note">保存将更新检索与 Tutor 引用，旧版本引用会失效。原 PDF 保持不变。</div>
+  <div role="status">{busy?'正在处理…':error}</div>
+  <div className="row"><button className="selected" disabled={busy||!text.trim()||text===page.raw} onClick={()=>run(()=>save(text))}>确认更新索引</button>
+  <button disabled={busy} onClick={cancel}>取消</button></div>
+ </div>
+}
+
+export function Library({go,store,course,chapter}){
  const {docs,add,remove,status,busy}=store
  const [query,Q]=useState(''),[filter,F]=useState(''),[type,T]=useState(''),[kind,K]=useState(types[0])
- const [side,L]=useState(innerWidth>760),[target,H]=useState([course,chapter]),[confirm,C]=useState(false)
- const [upload,U]=useState(false),[right,B]=useState(innerWidth>1050)
- const [sel,A]=useState(()=>({id:params().doc||'sample',i:Math.max(0,Number(params().p||2)-1),term:params().term||''}))
+ const [target,H]=useState([course,chapter]),[confirm,C]=useState(false)
+ const [panel,L]=useState(''),[dismiss,D]=useState('')
+ const [sel,A]=useState(()=>({id:params().doc||'sample',i:Math.max(0,Number(params().p||2)-1),term:params().term||'',revision:params().revision}))
+ const [editing,Edit]=useState(null)
  const [page,P]=useState(sel.i)
  const [c,h]=target
  const visible=docs.filter(d=>(!filter||+filter===d.course)&&(!type||d.type===type))
  const results=React.useMemo(()=>retrieve(visible,query),[docs,filter,type,query])
- const doc=docs.find(d=>d.id===sel.id),p=doc?.pages[page]
- useEffect(()=>{document.querySelector('.currentFile')?.scrollIntoView?.({block:'nearest'})},[doc,side])
- function choose(d,i=0){
-  P(i);A({id:d.id,i,term:'',serial:Date.now()});C(false)
+ const doc=docs.find(d=>d.id===sel.id)
+ const stale=sel.revision&&doc&&sel.revision!==documentVersion(doc)
+ const p=stale?null:doc?.pages[page]
+
+ useEffect(()=>{
+  if(panel==='edit')return
+  const close=e=>{if(e.key==='Escape'||e.type==='pointerdown'&&!e.target.closest('.deskBar'))L('')}
+  window.addEventListener('keydown',close)
+  window.addEventListener('pointerdown',close)
+  return ()=>{window.removeEventListener('keydown',close);window.removeEventListener('pointerdown',close)}
+ },[panel])
+ function toggle(name){L(panel===name?'':name);C(false)}
+ function choose(d,i=0,term=''){
+  P(i);A({id:d.id,i,term,serial:Date.now()});C(false);L('')
   H([d.course,d.chapter])
-  if(innerWidth<=760)L(false)
+  window.history.replaceState(window.history.state,'',readLink(d,i,term))
+ }
+ function toolbar(controls){
+  return <div className="deskBar">
+   <nav>
+   <button title="返回学习" onClick={()=>go('')}><ArrowLeft/></button>
+   <button className="filename" title="切换或管理讲义" onClick={()=>toggle('files')}><b>{doc?.name||'选择讲义'}</b><ChevronDown/></button>
+   {controls}
+   <span className="grow"/>
+   <button title="检索讲义" onClick={()=>toggle('search')}><Search/></button>
+   {p&&<button title="页面关联" onClick={()=>toggle('info')}><Info/></button>}
+   <button title="用户设置" onClick={()=>go('settings')}><Settings/></button>
+   <button className="upload" aria-expanded={panel==='upload'} onClick={()=>toggle('upload')}><Upload/>导入讲义</button>
+   </nav>
+   {panel&&<div role="dialog" className={'deskPanel '+(panel==='upload'?'importPanel':panel)}>
+   {panel!=='edit'&&<button className="dismiss" title="收起" onClick={()=>L('')}><X/></button>}
+   {panel==='edit'&&editing&&<PageEditor doc={editing.doc} index={editing.index} cancel={()=>L('')} save={async text=>{
+    const next=await store.correct(editing.doc,editing.index,text)
+    D('');choose(next,editing.index)
+   }}/>}
+   {panel==='files'&&<div id="materials"><strong>本地讲义</strong>
+   {docs.map(d=><div className="material" key={d.id}>
+   <button className={d===doc?'selected':''} onClick={()=>choose(d)}>{d.name}</button>
+   <div className="note">{courses[d.course].name} · {d.type} · {/\.pdf$/i.test(d.name)?summary(d.pages):d.pages.length+' 段'}</div>
+   {d===doc&&<>{!d.src&&<div className="row"><button disabled={busy} onClick={async()=>{D('');const next=await add(d.file,d.course,d.chapter,d.type,true);if(next)choose(next,Math.min(page,next.pages.length-1))}}>重新分析</button>
+ <button disabled={busy} onClick={()=>{if(confirm){remove(d);choose(sampleDoc)}else C(true)}}>{confirm?'确认删除':'删除'}</button>{confirm&&<button onClick={()=>C(false)}>取消</button>}</div>}</>}
+   </div>)}</div>}
+   {panel==='upload'&&<div className="row wrap importBar"><select aria-label="导入至章节" value={c+'-'+h} onChange={e=>H(e.target.value.split('-').map(Number))}>{courses.flatMap((v,j)=>v.chapters.map((t,k)=><option key={j+'-'+k} value={j+'-'+k}>{v.name} · {t}</option>))}</select>
+ <select aria-label="新材料类型" value={kind} onChange={e=>K(e.target.value)}>{types.map(t=><option key={t}>{t}</option>)}</select>
+ <UploadField busy={busy} submit={async file=>{const d=await add(file,c,h,kind);if(d){Q('');T('');F('');D('');choose(d)}}}/>
+ <span className="note">PDF / TXT / DOCX / Markdown · 本地索引</span></div>}
+   {panel==='search'&&<>
+   <input autoFocus type="search" placeholder="搜索概念、问题或公式…" value={query} onChange={e=>Q(e.target.value)}/>
+   <div className="row wrap"> <select aria-label="课程筛选" value={filter} onChange={e=>F(e.target.value)}><option value="">全部课程</option>{courses.map((v,i)=><option key={i} value={i}>{v.name}</option>)}</select>
+ <select aria-label="类型筛选" value={type} onChange={e=>T(e.target.value)}><option value="">全部类型</option>{types.map(t=><option key={t}>{t}</option>)}</select>
+</div>
+   {query&&<article className="results"><h3>检索结果 · {results.length}</h3>
+   {results.map(({d,i,term,excerpt,adjacent})=><div className="resultRow" key={d.id+':'+i}>
+    <button onClick={()=>choose(d,i,term)}><b>{d.name} · {locate(d,i)}{adjacent!=null&&" · 跨页命中"}</b>
+    <small>{d.pages[i].corrected?'校对文本 · ':''}{courses[d.course].chapters[d.chapter]} · {d.type}</small>{excerpt}</button>
+    <a title="新标签页打开" href={readLink(d,i,term)} target="_blank" rel="noopener">↗</a>
+   </div>)}</article>}</>}
+   {panel==='info'&&p&&<div className="related">
+   <div className="note">{labels[pageInfo(p).status]} · {pageInfo(p).chars} 字 ·  {pageInfo(p).quality}</div>
+   {!doc.src&&/\.pdf$/i.test(doc.name)&&<button title="校对本页" onClick={()=>{Edit({doc,index:page});L('edit')}}>识别与校对本页</button>}
+   {p.corrected&&<details open><summary>校对文本</summary><div style={{whiteSpace:'pre-wrap'}}>{p.text}</div></details>}
+   <h3>{p.title}</h3>
+   <div className="note">{courses[doc.course].chapters[doc.chapter]} · {locate(doc,page)}</div>
+   {(p.formulas||(p.formula?[p.formula]:[])).map(formula=><div key={formula}><Rich>{'$$'+formula+'$$'}</Rich><code>{formula}</code></div>)}
+   {[p.meaning,p.condition,p.steps,p.exercise].map((v,i)=>v&&<p key={i}>{v}</p>)}
+   <Links doc={doc} i={page} docs={docs}/>
+   </div>}
+   </div>}
+   {status&&(busy||dismiss!==status)&&<div className="note importBar row" role="status">{status}{!busy&&<button title="关闭提示" onClick={()=>D(status)}><X/></button>}</div>}
+  </div>
  }
  return <section className="library">
- <nav><button title="切换索引" onClick={()=>L(!side)}><PanelLeft/></button>
- <input type="search" placeholder="搜索概念、问题或公式…" value={query} onChange={e=>Q(e.target.value)}/>
- <select aria-label="课程筛选" value={filter} onChange={e=>F(e.target.value)}><option value="">全部课程</option>{courses.map((v,i)=><option key={i} value={i}>{v.name}</option>)}</select>
- <select aria-label="类型筛选" value={type} onChange={e=>T(e.target.value)}><option value="">全部类型</option>{types.map(t=><option key={t}>{t}</option>)}</select>
- <button className="upload" aria-expanded={upload} onClick={()=>U(!upload)}><Upload/>导入资料</button>
- <button onClick={()=>B(!right)}>关联</button></nav>
- {upload&&<div className="row wrap importBar"><select aria-label="导入至章节" value={c+'-'+h} onChange={e=>H(e.target.value.split('-').map(Number))}>{courses.flatMap((v,j)=>v.chapters.map((t,k)=><option key={j+'-'+k} value={j+'-'+k}>{v.name} · {t}</option>))}</select>
- <select aria-label="新材料类型" value={kind} onChange={e=>K(e.target.value)}>{types.map(t=><option key={t}>{t}</option>)}</select>
- <UploadField busy={busy} submit={async file=>{const d=await add(file,c,h,kind);if(d){Q('');T('');F('');L(true);choose(d)}}}/>
- <span className="note">PDF / TXT / DOCX / Markdown · 本地索引</span></div>}
- {status&&<div className="note importBar" role="status">{status}</div>}
- <main>
- {query&&<article className="results"><button onClick={()=>Q('')}>关闭检索 ×</button><h3>检索结果 · {results.length}</h3>
- {results.map(({d,i,term,excerpt})=><a key={d.id+i} href={readLink(d,i,term)} target="_blank" rel="noopener"><b>{d.name} · {locate(d,i)} ↗</b><br/>{courses[d.course].name} / {courses[d.course].chapters[d.chapter]} · {d.type}<p>{excerpt}</p></a>)}</article>}
- {side&&<aside id="materials">
- {courses.map((v,j)=>(!filter||+filter===j)&&<details key={j} open={j===doc?.course||!!filter}><summary>{v.name}</summary>
- {v.chapters.map((title,k)=>{
- const group=visible.filter(d=>d.course===j&&d.chapter===k)
- return !!group.length&&<details key={k} open={doc?.course===j&&doc.chapter===k}><summary>第 {k+1} 章　{title}</summary>
- {group.map(d=><div className="material" key={d.id}><button className={d===doc?'currentFile selected':''} title={d.name} onClick={()=>choose(d)}>{d.name}</button>
- <span>{d.type} · {d.pages.some(a=>a.text.trim())?'已索引':'无文本层'} · {d.pages.length} {d.name.toLowerCase().endsWith('.pdf')?'页':'段'}</span>
- {d===doc&&<><details><summary>文档目录</summary>{d.pages.map((a,i)=><button className={i===page?'selected':''} key={i} onClick={()=>choose(d,i)}>{i+1}　{a.title}</button>)}</details>
- {!d.src&&<div className="row"><button disabled={busy} onClick={()=>add(d.file,d.course,d.chapter,d.type,true)}>重新分析</button>
- <button disabled={busy} onClick={()=>{if(confirm){remove(d);choose(sampleDoc)}else C(true)}}>{confirm?'确认删除':'删除'}</button>{confirm&&<button onClick={()=>C(false)}>取消</button>}</div>}</>}
- </div>)}</details>})}</details>)}
- </aside>}
- {p?<Reader key={sel.id+':'+sel.serial} doc={doc} start={sel.i} term={sel.term} onPage={P}/>:<article>当前资料或页码不可用，请从目录重新选择。</article>}
- {right&&p&&<aside className="related"><h3>{p.title}</h3>
- <div className="note">{courses[doc.course].chapters[doc.chapter]} · {locate(doc,page)}</div>
- {p.formula&&<><Rich>{'$$'+p.formula+'$$'}</Rich><code>{p.formula}</code></>}
- {[p.meaning,p.condition,p.steps,p.exercise].map((v,i)=>v&&<p key={i}>{v}</p>)}
- <Links doc={doc} i={page} docs={docs}/>
- </aside>}
- </main></section>
+ {p?<Reader key={sel.id+':'+sel.serial+':'+doc.revision} doc={doc} start={sel.i} term={sel.term} onPage={P} toolbar={toolbar} search={panel==='search'?query:sel.term}/>:<>{toolbar()}<article>引用失效或资料尚未载入，请核对文档版本和页码。</article></>}
+ </section>
 }

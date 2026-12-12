@@ -1,13 +1,13 @@
-﻿# Physics Companion
+# Physics Companion
 
 面向大学物理课程的本地学习工作台。你可以导入讲义，在原文与 Tutor 对话之间切换，核对公式、推导和资料出处。默认使用本地模式。无需 API Key 即可阅读、检索和体验示例教学。
 
 ## 核心功能
 
 - 工作台支持多课程、章节切换、对话草稿、Markdown、LaTeX、公式及代码复制。
-- 简洁解答、深入理解、习题推导、讲义学习四种回答模式与 Beginner、Standard、Expert 三档强度独立设置。只有主动触发深度分析才使用高级模型。
+- 聊天框保留 Beginner、Standard、Expert 三档学习强度，教学方式在设置中选择。只有主动触发深度分析才使用高级模型。
 - 独立知识库支持 PDF、DOCX、Markdown 和 TXT。可按课程、章节、类型筛选，按关键词、符号和术语检索。点击结果在新标签页定位，保留原搜索列表。
-- PDF 支持翻页、跳转、缩放、文字选择和匹配高亮。点击示例第 2 页可预览原件，搜索“振动周期”可定位第 3 页。没有 OCR，扫描件可能无法搜索。DOCX 只提取正文，按段落引用。
+- PDF 支持翻页、跳转、缩放、文字选择和匹配高亮。点击示例第 2 页可预览原件，搜索“振动周期”可定位第 3 页。扫描件可在页面关联里识别与校对。DOCX 只提取正文，按段落引用。
 - 提示词支持全局、课程和单次偏好。修改前可预览，确认后才应用。离线模式采用规则检索与示例回答，不能自由生成任意问题的答案。
 
 ## 技术栈与结构
@@ -143,3 +143,25 @@ git push -u origin feature/tutor-hints
 - **找不到已导入材料**　先检查浏览器、协议、域名和端口。扫描件没有文字层时请查看原件。
 - **前端测试缺少 Canvas**　确保未省略 npm 可选依赖，使用锁文件执行 npm ci --include=optional。PDF.js 的 Node 测试可能报告标准字体或 Worker 取消警告，请同时核对退出码与断言。
 - **Git 忽略了示例 PDF**　检查 .gitignore 中对 frontend/src/oscillator.pdf 的精确例外，不要强制添加整个 PDF 目录。
+
+
+## AI Provider 与流式对话
+
+在根目录复制 .env.example，填写 DEEPSEEK_API_KEY，保持 AI_PROVIDER=deepseek。
+普通聊天与提示词优化默认使用 DEEPSEEK_MODEL。设置页中的模型字段可以覆盖默认值，高级模型仍由深度分析按钮主动触发。
+启动 FastAPI 并在设置中启用在线 AI。在线聊天会附带当前会话最近六轮在线问答，逐步渲染 Markdown 与 LaTeX。
+流式预览在回答校验通过后才写入会话。网络失败时保留问题草稿。原文检索、引用和回答复核继续由 Tutor 层处理。
+backend/providers.py 定义 AIProvider、ChatOptions 和实现注册表。接入其他服务时实现 complete 与 stream，并注册后通过 AI_PROVIDER 选择。当前只有 deepseek。
+如果账号已停用 deepseek-chat，请将 DEEPSEEK_MODEL 设置为账号支持的模型 ID。
+
+## 逐页识别与校对
+
+Windows 用户可在项目根目录运行以下命令安装可选依赖，系统需有 OCR 语言包。
+
+```powershell
+python -m pip install --target .tools/api -r backend/requirements-ocr.txt
+```
+
+用 start-ai.cmd 启动，进入知识库，打开自己导入的 PDF，在「页面关联」中选择「识别与校对本页」。点击「本地 OCR 识别」仅将当前页灰度像素发送到本机服务，不需要 API Key。校对公式、符号和分栏顺序后确认更新索引。单文件 HTML 也支持手工校对，但其浏览器存储与本地服务分开。
+
+原文件不变，校对文本用于检索和 Tutor 片段。保存会更新整份讲义的版本，既有引用将显示失效。重新分析会保留已校对的页面。使用在线 Tutor 时匹配的校对片段也可能发给模型。

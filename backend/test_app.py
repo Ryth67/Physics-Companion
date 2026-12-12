@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from unittest.mock import patch,AsyncMock
 from fastapi.testclient import TestClient
 from backend.app import app
@@ -8,6 +8,16 @@ class TutorTests(unittest.TestCase):
         self.client=TestClient(app,base_url="http://localhost")
         self.headers={"X-Physics-Client":"workspace","Origin":"http://localhost"}
         self.job={"model":"demo","question":"why","excerpt":"F=-kx"}
+
+    @patch("backend.ocr.recognize", new_callable=AsyncMock)
+    def test_page_ocr(self, recognize):
+        path = "/api/ocr?width=2&height=2"
+        headers = {**self.headers, "Content-Type": "application/octet-stream"}
+        self.assertEqual(self.client.post(path, content=b"test").status_code, 403)
+        self.assertEqual(self.client.post(path, content=b"bad", headers=headers).status_code, 400)
+        recognize.return_value = "动量守恒"
+        self.assertEqual(self.client.post(path, content=b"test", headers=headers).json(), {"text":"动量守恒"})
+        recognize.assert_awaited_once_with(b"test", 2, 2)
 
     def test_pages(self):
         for url in ["/","/knowledge?doc=sample&p=2","/settings"]:
@@ -36,3 +46,24 @@ class TutorTests(unittest.TestCase):
         res=self.client.post("/api/tutor",headers=self.headers,json={**self.job,"optimize":True})
         self.assertEqual(res.json()["answer"],"revision")
         self.assertNotIn("F=-kx",str(call.call_args))
+
+    @patch("backend.app.complete", new_callable=AsyncMock)
+    def test_multi_source(self, call):
+        fragments = [dict(docId=name, revision="r1", page=page, offset=0, fragmentId=name, excerpt=text)
+                     for name, page, text in [("a", 4, "回复力 F=-kx"), ("b", 9, "合力 ma")]]
+        job = dict(question="推导", fragments=fragments)
+        call.side_effect = [
+            '{"answer":"错误","citations":[{"source":"S2","quote":"回复力"}]}',
+            '{"answer":"推导","basis":"依据资料推导","citations":[{"source":"S1","quote":"回复力"},{"source":"S2","quote":"合力"}]}'
+        ]
+        result = self.client.post("/api/tutor", headers=self.headers, json=job).json()
+        self.assertEqual([c["fragmentId"] for c in result["citations"]], ["a","b"])
+        self.assertTrue(result["retried"])
+        self.assertIn("合力 ma", call.call_args.args[1][1]["content"])
+        call.side_effect = None
+        call.return_value = '{"answer":"错误","citations":[{"source":"S8","quote":"合力"}]}'
+        self.assertEqual(self.client.post("/api/tutor", headers=self.headers, json=job).status_code,422)
+        call.return_value = '{"answer":"见第 999 页","citations":[{"source":"S1","quote":"回复力"}]}'
+        self.assertEqual(self.client.post("/api/tutor",headers=self.headers,json=job).status_code,422)
+        fragments[0]["excerpt"] = "x" * 2200
+        self.assertEqual(self.client.post("/api/tutor", headers=self.headers, json=job).status_code,422)
