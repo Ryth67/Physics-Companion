@@ -105,7 +105,7 @@ export function summary(pages){
  const counts={text:0,blank:0,scan:0,failed:0,unknown:0}
  for(const p of pages)counts[pageInfo(p).status]++
  const ocr=counts.scan?'建议':counts.unknown||counts.failed||pages.some(p=>p.quality==='疑似乱码')?'待确认':'无需'
- return pages.length+' 页 · 提取 '+counts.text+' · 无文本 '+(counts.blank+counts.scan+counts.unknown)+' · 失败 '+counts.failed+' · OCR '+ocr+(pages.some(p=>p.quality==='疑似乱码')?' · 部分页疑似乱码，请核对原页':'')
+ return pages.length+' 页 · 提取 '+counts.text+' · 无文本 '+(counts.blank+counts.scan+counts.unknown)+' · 失败 '+counts.failed+' · OCR '+ocr+(pages.some(p=>p.ocr)?' · OCR 待校对 '+pages.filter(p=>p.ocr).length:'')+(pages.some(p=>p.quality==='疑似乱码')?' · 部分页疑似乱码，请核对原页':'')
 }
 
 // Rasterize only pages without a text layer. White backgrounds and empty
@@ -143,23 +143,34 @@ export async function recognizePage(doc,index,signal){
  if(location.protocol==='file:')throw Error('自动识别请用 start-ai.cmd 启动本地服务，也可直接手工录入。')
  const source=await pdf(doc)
  try{
+  return await recognizeImage(source,index,signal)
+ }finally{await source.destroy()}
+}
+
+export async function recognizeImage(source,index,signal){
+  signal.throwIfAborted()
   const page=await source.getPage(index+1)
   const base=page.getViewport({scale:1})
   const viewport=page.getViewport({scale:2400/Math.max(base.width,base.height)})
   const canvas=document.createElement('canvas')
   const width=canvas.width=Math.ceil(viewport.width),height=canvas.height=Math.ceil(viewport.height)
   const ctx=canvas.getContext('2d')
-  await page.render({canvasContext:ctx,viewport,background:'white'}).promise
+  const task=page.render({canvasContext:ctx,viewport,background:'white'})
+  const abort=()=>task.cancel()
+  signal.addEventListener('abort',abort)
+  try{await task.promise}
+  finally{signal.removeEventListener('abort',abort);page.cleanup()}
+  signal.throwIfAborted()
   const pixels=ctx.getImageData(0,0,width,height).data
   const body=new Uint8Array(width*height)
   for(let i=0,j=0;i<body.length;i++,j+=4)body[i]=(pixels[j]*77+pixels[j+1]*150+pixels[j+2]*29)>>8
+  canvas.width=canvas.height=0
   const response=await fetch('/api/ocr?width='+width+'&height='+height,{
    method:'POST',headers:{'X-Physics-Client':'workspace','Content-Type':'application/octet-stream'},body,signal})
   if(!response.ok)throw Error('请检查本地服务和 Windows OCR 语言包')
   const {text}=await response.json()
   if(!text?.trim())throw Error('未识别到文字，请手工录入')
   return text
- }finally{await source.destroy()}
 }
 
 async function classify(page,n){

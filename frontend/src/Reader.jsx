@@ -1,29 +1,81 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {X,ChevronLeft,ChevronRight,Minus,Plus,Search,Download,MoveHorizontal,MoveVertical} from 'lucide-react'
 import {pdf,locate} from './documents'
-import {readLink,norm} from './search'
+import {readLink,norm,normalized,url,documentVersion} from './search'
 import {Rich} from './Rich'
 export function Citation({doc,i,open,term=""}){
  if(!doc?.pages[i])return null
- return <><button className="cite" title={doc.name} onClick={()=>open(doc,i,term)}>{doc.src?'示例讲义':doc.name} · {locate(doc,i)}</button> <a className="link" target="_blank" rel="noopener" href={readLink(doc,i)}>知识库 ↗</a></>
+ return <><button className="cite" title={doc.name} onClick={()=>open(doc,i,term)}>{doc.src?'示例讲义':doc.name} · {locate(doc,i)}</button> <a className="link" target="_blank" rel="noopener" href={readLink(doc,i,term)}>知识库 ↗</a></>
 }
 
-function highlight(root,query){
+// Pass only page numbers and character offsets between tabs, never selected prose.
+function AskPages({doc,page,body}){
+ const [pages,setPages]=useState([]),[selected,setSelected]=useState(null)
+ useEffect(()=>{
+  function capture(){
+   const selection=window.getSelection()
+   if(!selection?.rangeCount||selection.isCollapsed){setSelected(null);return}
+   const range=selection.getRangeAt(0)
+   if(!body.current?.contains(range.commonAncestorContainer))return
+   const sheet=range.startContainer.parentElement?.closest('.sheet')
+   const i=sheet?[...body.current.children].indexOf(sheet):page
+   const raw=doc.pages[i]?.raw??doc.pages[i]?.text
+   if(!raw)return
+   const key=norm(selection.toString().trim())
+   const {value,positions}=normalized(raw)
+   let at=value.indexOf(key)
+   if(sheet&&key&&at>=0){
+    const prefix=document.createRange()
+    prefix.selectNodeContents(sheet)
+    prefix.setEnd(range.startContainer,range.startOffset)
+    const expected=norm(prefix.toString()).length
+    for(let next=value.indexOf(key,at+1);next>=0;next=value.indexOf(key,next+1)){
+     if(Math.abs(expected-next)<Math.abs(expected-at))at=next
+    }
+   }
+   if(!key||at<0||sheet&&!sheet.contains(range.endContainer)){
+    setSelected({error:'无法核对选区，请在单页内选取或改用整页'});return
+   }
+   const start=positions[at],length=positions[at+key.length-1]-start+1
+   setSelected(length>550?{error:'请选取不超过 550 字的片段'}:{i,start,length})
+  }
+  document.addEventListener('selectionchange',capture)
+  return ()=>document.removeEventListener('selectionchange',capture)
+ },[doc,page])
+ const included=pages.includes(page)
+ const chosen=pages.length?pages:[page]
+ const link=(list,extra={})=>url('',{doc:doc.id,course:doc.course,chapter:doc.chapter,
+  revision:documentVersion(doc),p:list[0]+1,pages:list.map(i=>i+1).join(','),...extra})
+ return <>
+  <button title={included?'移出提问页':'加入提问页'} aria-pressed={included}
+   disabled={!included&&(pages.length>=8||!doc.pages[page]?.text.trim())}
+   onClick={()=>setPages(included?pages.filter(i=>i!==page):[...pages,page])}>{included?'− 本页':'+ 本页'}</button>
+  <a className="link" title={'围绕第 '+chosen.map(i=>i+1).join('、')+' 页提问'} target="_blank" rel="noopener" href={link(chosen)}>提问{pages.length?' · '+pages.length:' ↗'}</a>
+  {pages.length>0&&<button title="清空提问页" onClick={()=>setPages([])}><X/></button>}
+  {selected&&(selected.error?<small>{selected.error}</small>:<a className="link" target="_blank" rel="noopener" onMouseDown={e=>e.preventDefault()}
+    href={link([selected.i],{start:selected.start,length:selected.length})}>选段提问 ↗</a>)}
+ </>
+}
+
+function highlight(root,query,position=0){
  root.querySelectorAll('.matched').forEach(s=>s.classList.remove('matched'))
  const key=norm(query)
  if(!key)return
  const spans=[...root.querySelectorAll('.textLayer span:not(.markedContent),.plain span')]
  const parts=spans.map(s=>norm(s.textContent)),full=parts.join('')
- let at=full.indexOf(key),offset=0
+ let at=full.indexOf(key),offset=0,nearest,distance=Infinity
  spans.forEach((s,i)=>{
   while(at>=0&&at+key.length<=offset)at=full.indexOf(key,at+key.length)
-  if(at>=0&&offset+parts[i].length>at)s.classList.add('matched')
+  if(at>=0&&offset+parts[i].length>at){
+   s.classList.add('matched')
+   if(Math.abs(at-position)<distance){nearest=s;distance=Math.abs(at-position)}
+  }
   offset+=parts[i].length
  })
- return root.querySelector('.matched')
+ return nearest
 }
 
-function Sheet({source,index,width,query,body,target,initial}){
+function Sheet({source,index,width,query,body,target,initial,position}){
  const box=useRef(),layer=useRef(),canvas=useRef()
  const [visible,V]=useState(false),[error,E]=useState(''),[ready,R]=useState(false)
  useEffect(()=>{
@@ -62,7 +114,7 @@ function Sheet({source,index,width,query,body,target,initial}){
  },[visible,width,source])
  useEffect(()=>{
   if(!ready||!visible)return
-  const match=highlight(box.current,query)
+  const match=highlight(box.current,query,position)
   if(match&&target.current===index){
    target.current=null
    const root=body.current
@@ -72,13 +124,14 @@ function Sheet({source,index,width,query,body,target,initial}){
  return <div ref={box} className="pageSurface">{visible&&<><canvas ref={canvas} aria-label={'第 '+(index+1)+' 页'}/><div className="textLayer" ref={layer}/></>}{error&&<small>{error}</small>}</div>
 }
 
-export default function Reader({doc,start,close,term="",onPage,toolbar,search}){
+export default function Reader({doc,start,close,term="",position=0,onPage,toolbar,search}){
  const [page,P]=useState(start),[zoom,Z]=useState(100),[query,Q]=useState(term),[source,S]=useState(),[error,E]=useState('')
  const [ratios,A]=useState([]),[size,B]=useState([900,720])
  const body=useRef(),current=useRef(start),target=useRef(term?start:null),fraction=useRef(0)
  const isPdf=/\.pdf$/i.test(doc.name)
  const texts=React.useMemo(()=>doc.pages.map(p=>p.raw||p.text),[doc])
  const key=search??query
+ const anchor=React.useMemo(()=>norm(texts[start]?.slice(0,position)||"").length,[texts,start,position])
  useEffect(()=>{onPage?.(page)},[page])
  useEffect(()=>{
   const root=body.current
@@ -164,6 +217,7 @@ export default function Reader({doc,start,close,term="",onPage,toolbar,search}){
  <button title="放大" disabled={percent>=300} onClick={()=>Z(Math.min(300,percent+25))}><Plus/></button>
  {isPdf&&<><button title="适应宽度" aria-pressed={zoom===100} onClick={()=>Z(100)}><MoveHorizontal/></button>
  <button title="适应高度" aria-pressed={!zoom} onClick={()=>Z(0)}><MoveVertical/></button></>}
+ {toolbar&&isPdf&&<AskPages doc={doc} page={page} body={body}/>}
  <button title="下载原件" onClick={download}><Download/></button>
  </div>
  return <aside className={onPage?"reader centerReader":"reader"}>
@@ -174,7 +228,7 @@ export default function Reader({doc,start,close,term="",onPage,toolbar,search}){
  {isPdf?(source?ratios.map((ratio,index)=>{
   const width=zoom?size[0]*zoom/100:size[1]/ratio
   return <div className="sheet" key={index} style={{width,height:width*ratio}}>
-   <Sheet {...{source,index,width,body,target}} initial={start} query={key}/>
+   <Sheet {...{source,index,width,body,target}} initial={start} position={index===start?anchor:0} query={key}/>
   </div>
  }):<p>{error||'正在读取原页…'}</p>):<div style={{fontSize:zoom+'%'}}>{key?<div className="plain">{texts[page].split(/(\n|[。！？])/).map((s,j)=><span key={j}>{s}</span>)}</div>:<Rich>{texts[page]}</Rich>}</div>}
  </div>

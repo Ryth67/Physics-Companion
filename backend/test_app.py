@@ -19,6 +19,41 @@ class TutorTests(unittest.TestCase):
         self.assertEqual(self.client.post(path, content=b"test", headers=headers).json(), {"text":"动量守恒"})
         recognize.assert_awaited_once_with(b"test", 2, 2)
 
+    @patch("backend.app.complete", new_callable=AsyncMock)
+    def test_extended_context(self, call):
+        fragments = [dict(docId="private-id", revision="v", page=n, offset=0, fragmentId=str(n),
+                          excerpt="动量守恒"+"学"*546, origin="校对文本") for n in range(1,9)]
+        job = dict(question="分析", fragments=fragments)
+        call.return_value='{"answer":"依据已知条件","basis":"依据资料推导","citations":[{"source":"S8","quote":"动量守恒"}]}'
+        result = self.client.post("/api/tutor", headers=self.headers, json=job).json()
+        self.assertEqual(result["citations"][0]["fragmentId"],"8")
+        body=call.call_args.args[1][-1]["content"]
+        self.assertNotIn("private-id",body)
+        self.assertIn("校对文本",body)
+        fragments[0]["excerpt"]+="字"
+        self.assertEqual(self.client.post("/api/tutor", headers=self.headers, json=job).status_code,422)
+
+    @patch("backend.app.complete", new_callable=AsyncMock)
+    def test_distinct_documents(self, call):
+        fragments=[dict(docId=doc,revision="r",page=1,offset=0,fragmentId=doc,excerpt="波动") for doc in "ab"]
+        call.side_effect=[
+            '{"answer":"结论","citations":[{"source":"S1","quote":"波动"}]}',
+            '{"answer":"资料不足，无法核实第二份讲义。","citations":[{"source":"S1","quote":"波动"}]}'
+        ]
+        result=self.client.post("/api/tutor",headers=self.headers,json=dict(question="结合两份讲义",fragments=fragments))
+        self.assertTrue(result.json()["retried"])
+        self.assertIn("资料不足",result.json()["answer"])
+
+    @patch("backend.app.complete", new_callable=AsyncMock)
+    def test_quote_whitespace(self, call):
+        fragment=dict(docId="d",revision="r",page=1,offset=0,fragmentId="f",excerpt="The wave\n   equation is E = -a")
+        call.return_value='{"answer":"推导","citations":[{"source":"S1","quote":"wave equation"}]}'
+        def request():
+            return self.client.post("/api/tutor",headers=self.headers,json=dict(question="解释",fragments=[fragment]))
+        self.assertEqual(request().json()["citations"][0]["quote"], "wave\n   equation")
+        call.return_value='{"answer":"错误","citations":[{"source":"S1","quote":"E = a"}]}'
+        self.assertEqual(request().status_code,422)
+
     def test_pages(self):
         for url in ["/","/knowledge?doc=sample&p=2","/settings"]:
             page=self.client.get(url)

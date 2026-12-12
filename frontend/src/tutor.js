@@ -1,4 +1,4 @@
-import {retrieve,concepts,documentVersion} from './search'
+import {concepts,documentVersion} from './search'
 import {demo,levels,modes} from './data'
 export const formats=['简洁解答','深入理解','习题推导','讲义学习']
 const rules=['给出原理、关键推导和结论，避免扩展。','说明原理、数学依据、适用条件及概念联系。','区分已知量、求解目标、定律、推导和结果检查。','优先解释指定资料的原文和推论，说明缺少的依据。']
@@ -28,49 +28,7 @@ export function currentSource(docs,ref){
  return doc
 }
 
-function fragmentFor(hit,budget){
- const {d,i,pos=0}=hit
- const page=d.pages[i]
- const raw=page.raw??page.text
- const start=Math.max(0,Math.min(raw.length-budget,pos-Math.floor(budget/3)))
- const excerpt=raw.slice(start,start+budget)
- const revision=documentVersion(d)
- return {docId:d.id,revision,page:i+1,offset:start,excerpt,
-  fragmentId:[d.id,revision,i+1,start,excerpt.length].join(':')}
-}
-
-export function sourceFor(docs,chat,q){
- const empty={fragments:[]}
- const pinned=docs.find(d=>d.id===chat.attachment)
- if(chat.attachment&&!pinned)return empty
- const matches=retrieve(docs,q).filter(({score,p})=>score>1&&p.text.trim())
- const ranked=matches.some(hit=>!hit.d.src)?matches.filter(hit=>!hit.d.src):matches
- const chosen=[]
- function include(hit){
-  if(!hit||chosen.length>=4||chosen.some(a=>a.d===hit.d&&a.i===hit.i))return
-  chosen.push(hit)
-  if(hit.adjacent!=null)include(ranked.find(a=>a.d===hit.d&&a.i===hit.adjacent))
- }
- if(pinned){
-  const i=Number.isInteger(chat.page)?chat.page:ranked.find(a=>a.d===pinned)?.i??pinned.pages.findIndex(p=>p.text.trim())
-  const page=pinned.pages[i]
-  if(!page?.text.trim())return empty
-  include(matches.find(a=>a.d===pinned&&a.i===i)||{d:pinned,i,p:page})
- }
- include(ranked[0])
- if(!chosen.length)return empty
- const {d,i,p}=chosen[0]
- const candidates=ranked.filter(hit=>hit.score>=Math.min(12,ranked[0].score*0.45))
- for(const hit of candidates)if(!chosen.some(a=>a.d===hit.d))include(hit)
- for(const hit of candidates)include(hit)
- let remaining=2200
- const fragments=chosen.map((hit,n)=>{
-  const fragment=fragmentFor(hit,Math.floor(remaining/(chosen.length-n)))
-  remaining-=fragment.excerpt.length
-  return fragment
- })
- return {d,i,p,fragments,excerpt:fragments[0].excerpt}
-}
+export {sourceFor} from './contextBuilder'
 
 export function buildInstruction({format,style,level,deep}){
  return [formats[format],rules[format],modes[style],levels[level],

@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react'
 import {courses,question,sampleDoc} from './data'
 import {Rich} from './Rich'
-import {url,readLink,concepts,retrieve,documentVersion} from './search'
+import {url,readLink,concepts,prerequisites,retrieve,documentVersion} from './search'
 import {locate} from './documents'
 
 export function saved(key,otherwise){
@@ -30,6 +30,7 @@ export function Links({doc,i,docs}){
  const others=retrieve(docs.filter(d=>d!==doc),topics.join(' ')||p.title).slice(0,4)
  const tutor=(id='')=>url('',{doc:doc.id,p:i+1,course:doc.course,chapter:doc.chapter,revision:documentVersion(doc),id})
  return <>
+ {prerequisites(topics.join(' ')).length>0&&<p>前置知识 · {prerequisites(topics.join(' ')).slice(0,5).join('、')}</p>}
  {topics.length>0&&<h3>{topics.join(' · ')}</h3>}
  {others.length>0&&<><h4>其他资料</h4>{others.map(a=><Source key={a.d.id+a.i} {...a}/>)}</>}
  <h4>AI Tutor</h4>

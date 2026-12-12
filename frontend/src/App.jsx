@@ -52,7 +52,7 @@ function Preferences({prefs,update}){
  {Object.entries({provider:'API Provider',url:'API Base URL',normal:'Default Model',advanced:'Advanced Model'}).map(([key,label])=><label key={key}>{label}<input placeholder={key==='normal'?'后端默认模型':undefined} value={prefs[key]} onChange={e=>update(key,e.target.value)}/></label>)}
  <p>API Key 和实际 Base URL 仅由后端环境变量提供。服务商和地址字段仅作预览。</p>
  <label>启用在线 AI<input type="checkbox" checked={!!prefs.live} disabled={globalThis.location?.protocol==='file:'} onChange={e=>update('live',e.target.checked)}/></label>
- <p className="note">通过 start-ai.cmd 启动后使用。开启后，发送问题会将问题、本会话最近六轮在线问答、偏好和最多 2200 字符的匹配原文发至后端配置的模型服务。复核可能再调用一次，优化提示词也会调用模型，均可能产生费用。统计暂未接入。</p>
+ <p className="note">通过 start-ai.cmd 启动后使用。开启后，发送问题会将问题、本会话最近六轮在线问答、偏好和匹配片段与章节信息（常规最多 2200 字符，复杂问题最多 4400 字符）发至后端配置的模型服务。复核可能再调用一次，优化提示词也会调用模型，均可能产生费用。统计暂未接入。</p>
  <hr/><h2>学习偏好</h2>
  <label>学习强度<Choices options={levels} value={prefs.level} set={n=>update('level',n)}/></label>
  <label>教学方式<Choices options={modes} value={prefs.style} set={n=>update('style',n)}/></label>
@@ -77,11 +77,15 @@ export default function App(){
  const [course,C]=useState(c),[chapter,H]=useState(h),[history,S]=useState(()=>{
   if(!initial.doc||page==='knowledge')return {}
   const prior=saved('questions',[]).find(v=>v.id===initial.id)
-  return {[c+'-'+h]:{lesson:false,draft:prior?.q||(initial.id==='sample'?question:''),messages:[],attachment:initial.doc,revision:initial.revision,page:Number(initial.p)-1}}
+  return {[c+'-'+h]:{lesson:false,draft:prior?.q||(initial.id==='sample'?question:''),messages:[],attachment:initial.doc,revision:initial.revision,page:Number(initial.p)-1,
+   pinned:initial.pages?.split(',').slice(0,8).map(n=>Number(n)-1),
+   selection:initial.length?{offset:Number(initial.start),length:Number(initial.length)}:null}}
  }),[past,B]=useState([]),[show,Y]=useState(false)
  const lastChapter=useRef([4,0]),scroll=useRef(),input=useRef(),attachment=useRef(),store=useDocuments()
  const current=courses[course],title=current.chapters[chapter],key=course+'-'+chapter
  const chat=history[key]??{lesson:key==='0-4',messages:[],draft:''}
+ const attached=store.docs.find(d=>d.id===chat.attachment)
+ const selectedPage=attached?.pages[chat.page]
  const {level,style}=prefs
  const format=chat.attachment?3:level===2?1:0
  function update(k,v){V({...prefs,[k]:v})}
@@ -99,7 +103,7 @@ export default function App(){
  }
  function select(c,h){lastChapter.current[c]=h;C(c);H(h);go('')}
  function open(doc,i,term=""){R(previous=>({doc,start:i,term,request:(previous?.request??0)+1}))}
- function reset(replacement={lesson:false,messages:[],draft:'',once:null,attachment:null,revision:null,page:null}){
+ function reset(replacement={lesson:false,messages:[],draft:'',once:null,attachment:null,revision:null,page:null,pinned:null,selection:null}){
   J(false)
   if(chat.lesson||chat.messages.length||chat.draft)B(old=>[{course,chapter,chat},...old])
   patch(replacement);Y(false)
@@ -111,7 +115,7 @@ export default function App(){
   const docs=store.docs.filter(d=>d.course===course)
   const previous=chat.messages.at(-1)
   const follow=previous?.docId&&!chat.attachment&&((deep&&!chat.draft.trim())||/^(那|这里|这一步|继续|再解释|上面)/.test(q))
-  const source=sourceFor(docs,follow?{...chat,attachment:previous.docId,page:previous.i}:chat,q)
+  const source=sourceFor(docs,follow?{...chat,deep,attachment:previous.docId,page:previous.i}:{...chat,deep},q)
   const expected=follow?previous.revision:chat.attachment?chat.revision:null
   if((follow||chat.attachment)&&!source.d){
    E('资料已移除或所选页没有可提取文本，请检查页码与解析状态')
@@ -144,9 +148,9 @@ export default function App(){
    const references=resolveCitations(result,source,prefs.live)
    const primary=references[0]
    Object.assign(message,{content:result.answer,basis:result.basis,retried:result.retried,references,
-    docId:primary?.docId,i:primary?primary.page-1:undefined,revision:primary?.revision})
+    covered:new Set(references.filter(ref=>ref.quote).map(ref=>ref.docId)).size,docId:primary?.docId,i:primary?primary.page-1:undefined,revision:primary?.revision})
    remember(message)
-   patch({draft:'',once:null,attachment:null,revision:null,page:null,messages:[...chat.messages,message]})
+   patch({draft:'',once:null,attachment:null,revision:null,page:null,pinned:null,selection:null,messages:[...chat.messages,message]})
    requestAnimationFrame(()=>{if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight})
   }catch(e){E(e.message)}finally{W('');Preview('')}
  }
@@ -179,14 +183,14 @@ export default function App(){
  {chat.messages.map((m,i)=>{
  return <React.Fragment key={i}>{!m.repeat&&<div className="bubble"><Rich>{m.q}</Rich></div>}
  <h3 id={'reply-'+i}><Atom className="avatar"/>{m.deep?'✦ 深度分析':'AI Tutor'}<span className="note">{m.live?'在线':'本地模拟'} · {m.model||'未配置'} · {levels[m.level]}{!m.deep&&m.style?' · '+modes[m.style]:''}</span></h3>
- <div className="note">{m.basis}{m.retried?' · 已重新核对':''}</div>
+ <div className="note">{m.basis}{m.covered>0?' · 已核对 '+m.covered+' 份资料的引文':''}{m.retried?' · 已重新核对':''}</div>
  {m.once&&<details className="note"><summary>本次提示词</summary>{m.once}</details>}
  <Rich>{m.content}</Rich>
  {m.references.map((ref,index)=>{
   const doc=currentSource(store.docs,ref)
   if(!doc)return <p className="note" key={index}>引用已失效 · 文档已更新或删除</p>
   return <div key={index} className="evidence">
-   {ref.quote?<blockquote><b>{doc.pages[ref.page-1].corrected?'校对文本':'讲义原文'}</b>　{ref.quote}</blockquote>:<div className="note">相关检索结果 · 未逐字引用</div>}
+   {ref.quote?<blockquote><b>{doc.pages[ref.page-1].corrected?'校对文本':doc.pages[ref.page-1].ocr?'OCR 转录 · 待核对':'讲义原文'}</b>　{ref.quote}</blockquote>:<div className="note">相关检索结果 · 未逐字引用</div>}
    <Citation doc={doc} i={ref.page-1} open={open} term={ref.quote}/>
    <details className="note"><summary>核对原始片段</summary>
     <p>{ref.excerpt}</p><code>版本 {ref.revision} · 片段 {ref.fragmentId}</code>
@@ -197,7 +201,8 @@ export default function App(){
  {pending===key&&preview&&<div className="streamPreview"><p className="note">AI Tutor · 正在生成，待核对</p><Rich>{preview}</Rich></div>}
  </div></article>
  <footer className="inner"><div className="composer">
- {chat.attachment&&<button onClick={()=>patch({attachment:null,revision:null,page:null})}>{store.docs.find(d=>d.id===chat.attachment)?.name||'材料已移除'}{Number.isInteger(chat.page)&&store.docs.find(d=>d.id===chat.attachment)?.pages[chat.page]?' · '+locate(store.docs.find(d=>d.id===chat.attachment),chat.page):''}<X/></button>}
+ {chat.attachment&&<button onClick={()=>patch({attachment:null,revision:null,page:null,pinned:null,selection:null})}>{attached?.name||'材料已移除'}{chat.pinned?.length>1?' · 第 '+chat.pinned.map(n=>n+1).join('、')+' 页':Number.isInteger(chat.page)&&selectedPage?' · '+locate(attached,chat.page):''}<X/></button>}
+ {chat.selection&&selectedPage&&documentVersion(attached)===chat.revision&&<details open><summary>已选片段</summary><div className="chosenText">{(selectedPage.raw??selectedPage.text).slice(chat.selection.offset,chat.selection.offset+chat.selection.length)}</div></details>}
  {(store.busy||chat.attachment||store.status.startsWith('解析失败'))&&<div className="note">{store.status}</div>}
  {error&&<div role="alert">{error}</div>}
  {pending&&<div role="status">正在等待模型回答…</div>}
@@ -206,7 +211,7 @@ export default function App(){
  <textarea disabled={!!pending||editing} ref={input} rows="2" value={chat.draft} onChange={e=>patch({draft:e.target.value,once:null})} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send()}}} placeholder="继续提问，或输入你的推导…"/>
  <div className="actions">
  <button title="添加附件至本章个人笔记" disabled={store.busy} onClick={()=>attachment.current.click()}><Paperclip/></button>
- <input ref={attachment} type="file" hidden accept=".pdf,.docx,.md,.markdown,.txt" onChange={async e=>{const file=e.target.files[0];e.target.value='';if(file){const doc=await store.add(file,course,chapter,'用户个人笔记');if(doc)patch({attachment:doc.id,revision:doc.revision,page:null})}}}/>
+ <input ref={attachment} type="file" hidden accept=".pdf,.docx,.md,.markdown,.txt" onChange={async e=>{const file=e.target.files[0];e.target.value='';if(file){const doc=await store.add(file,course,chapter,'用户个人笔记');if(doc)patch({attachment:doc.id,revision:doc.revision,page:null,pinned:null,selection:null})}}}/>
  <button disabled={editing||!!pending} title="插入 LaTeX 公式" onClick={formula}><Sigma/></button>
  <div className="levels">{levels.map((v,n)=><button key={v} aria-pressed={n===level} title={['基础概念与分步解释','简明回答与关键推导','完整推导、条件与极限'][n]} onClick={()=>update('level',n)}>{v}</button>)}</div>
  <span className="grow"/>

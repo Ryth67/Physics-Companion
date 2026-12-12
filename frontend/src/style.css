@@ -249,3 +249,5 @@ main:has(>.reader) .rail{display:none}
 .pageEditor textarea{display:block;width:100%;height:30vh;resize:vertical;padding:10px;border:1px solid var(--line);border-radius:6px;margin:8px 0}
 .pageEditor pre{white-space:pre-wrap}
 .pageEditor button{color:var(--blue)}
+
+.chosenText{max-height:16vh;overflow:auto;white-space:pre-wrap;font-size:13px;color:var(--muted)}
