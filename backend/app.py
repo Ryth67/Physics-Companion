@@ -1,3 +1,4 @@
+import asyncio
 """Optional same-origin local gateway. No file uploads or credential endpoints."""
 import json
 import os
@@ -6,7 +7,7 @@ from pathlib import Path
 
 from typing import Literal, Annotated
 
-from .verification import review
+from .verification import review, calculate, gate
 from .citation_repair import repair_citations
 from .construction import check_construction, recover_optional_fields, PROMPT as CONSTRUCTION_PROMPT
 from .ocr import page_ocr
@@ -380,6 +381,18 @@ async def tutor(job:Job,request:Request):
     if recovered:
         return recovered
     raise HTTPException(422, "自动复核未通过：" + "；".join(errors))
+
+
+class FormulaJob(BaseModel):
+    expressions: list[Annotated[str, Field(min_length=1, max_length=240)]] = Field(min_length=1, max_length=5)
+
+
+@app.post("/api/material-check")
+async def material_check(job: FormulaJob, request: Request):
+    if request.headers.get("X-Physics-Client") != "workspace" or request.headers.get("origin") != str(request.base_url).rstrip("/"):
+        raise HTTPException(403, "仅允许本地同源请求")
+    async with gate:
+        return await asyncio.to_thread(calculate, job.expressions)
 
 
 class ClassificationJob(BaseModel):

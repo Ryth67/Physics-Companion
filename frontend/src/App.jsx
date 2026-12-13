@@ -1,3 +1,4 @@
+import {reviewEnabled,reviewKey} from './classification'
 import {ConfirmRemoval,SortMenu} from './Manage'
 import {clearUsage,readUsage,sorted,useEvent,savedSort,saveSort} from './usage'
 import {SourceQuote} from './SourceQuote'
@@ -49,6 +50,12 @@ function route(){
 }
 const defaults={live:globalThis.location?.protocol!=='file:',provider:'DeepSeek',url:'https://api.deepseek.com',normal:'',advanced:'deepseek-reasoner',level:1,style:0,dark:false}
 function Preferences({prefs,update,store,warning}){
+ const [auto,Auto]=useState(reviewEnabled)
+ useEffect(()=>{
+  const refresh=()=>Auto(reviewEnabled())
+  window.addEventListener('storage',refresh)
+  return ()=>window.removeEventListener('storage',refresh)
+ },[])
  return <article><div className="inner preferences">
  <h1>用户设置</h1><p className="note">配置仅在当前标签页生效。本地服务入口默认使用在线 AI。</p>
  <h2>AI 配置</h2>
@@ -57,6 +64,11 @@ function Preferences({prefs,update,store,warning}){
  <label>启用在线 AI<input type="checkbox" checked={!!prefs.live} disabled={globalThis.location?.protocol==='file:'} onChange={e=>update('live',e.target.checked)}/></label>
  <p className="note">通过 start-ai.cmd 启动后使用。开启后，发送问题会将问题、本会话最近六轮在线问答、偏好和匹配片段与章节信息（自动跨课程检索，常规最多 2200 字符，复杂问题最多 4400 字符）发至后端配置的模型服务。复核可能再调用一次，优化提示词也会调用模型，均可能产生费用。统计暂未接入。</p>
  <hr/><h2>学习偏好</h2>
+ <label>AI 辅助分类与复核<input type="checkbox" checked={auto} onChange={e=>{
+  window.localStorage.setItem(reviewKey,e.target.checked?'on':'off')
+  Auto(e.target.checked)
+ }}/></label>
+ <p className="note">本地服务版导入时默认向配置的 DeepSeek 服务发送标题、章节标题和最多 12 段短摘录，可能产生费用。关闭后仅在本机分类。原文件与页面图像不会发送给模型。</p>
  <label>学习强度<Choices options={levels} value={prefs.level} set={n=>update('level',n)}/></label>
  <label>教学方式<Choices options={modes} value={prefs.style} set={n=>update('style',n)}/></label>
  <label>外观<Choices options={['浅色','深色']} value={Number(prefs.dark)} set={n=>update('dark',!!n)}/></label>

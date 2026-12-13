@@ -105,7 +105,7 @@ export function summary(pages){
  const counts={text:0,blank:0,scan:0,failed:0,unknown:0}
  for(const p of pages)counts[pageInfo(p).status]++
  const ocr=counts.scan?'建议':counts.unknown||counts.failed||pages.some(p=>p.quality==='疑似乱码')?'待确认':'无需'
- return pages.length+' 页 · 提取 '+counts.text+' · 无文本 '+(counts.blank+counts.scan+counts.unknown)+' · 失败 '+counts.failed+' · OCR '+ocr+(pages.some(p=>p.ocr)?' · OCR 待校对 '+pages.filter(p=>p.ocr).length:'')+(pages.some(p=>p.quality==='疑似乱码')?' · 部分页疑似乱码，请核对原页':'')
+ return pages.length+' 页 · 提取 '+counts.text+' · 无文本 '+(counts.blank+counts.scan+counts.unknown)+' · 失败 '+counts.failed+' · OCR '+ocr+(pages.some(p=>p.ocr)?' · OCR 已识别 '+pages.filter(p=>p.ocr).length:'')+(pages.some(p=>p.quality==='疑似乱码')?' · 部分页疑似乱码，请核对原页':'')
 }
 
 // Rasterize only pages without a text layer. White backgrounds and empty
@@ -147,11 +147,11 @@ export async function recognizePage(doc,index,signal){
  }finally{await source.destroy()}
 }
 
-export async function recognizeImage(source,index,signal){
+export async function recognizeImage(source,index,signal,size=2400,details=false){
   signal.throwIfAborted()
   const page=await source.getPage(index+1)
   const base=page.getViewport({scale:1})
-  const viewport=page.getViewport({scale:2400/Math.max(base.width,base.height)})
+  const viewport=page.getViewport({scale:size/Math.max(base.width,base.height)})
   const canvas=document.createElement('canvas')
   const width=canvas.width=Math.ceil(viewport.width),height=canvas.height=Math.ceil(viewport.height)
   const ctx=canvas.getContext('2d')
@@ -161,7 +161,7 @@ export async function recognizeImage(source,index,signal){
   try{await task.promise}
   finally{signal.removeEventListener('abort',abort);page.cleanup()}
   signal.throwIfAborted()
-  return recognizeCanvas(canvas,signal)
+  return recognizeCanvas(canvas,signal,details)
 }
 
 export async function recognizeAttachment(file){
@@ -179,7 +179,7 @@ export async function recognizeAttachment(file){
  }finally{bitmap.close()}
 }
 
-async function recognizeCanvas(canvas,signal){
+async function recognizeCanvas(canvas,signal,details=false){
   const {width,height}=canvas
   const pixels=canvas.getContext('2d').getImageData(0,0,width,height).data
   const body=new Uint8Array(width*height)
@@ -188,9 +188,9 @@ async function recognizeCanvas(canvas,signal){
   const response=await fetch('/api/ocr?width='+width+'&height='+height,{
    method:'POST',headers:{'X-Physics-Client':'workspace','Content-Type':'application/octet-stream'},body,signal})
   if(!response.ok)throw Error('请检查本地服务和 Windows OCR 语言包')
-  const {text}=await response.json()
-  if(!text?.trim())throw Error('未识别到文字，请手工录入')
-  return text
+  const {text,confidence}=await response.json()
+  if(!text?.trim())throw Error('未识别到文字')
+  return details?{text,confidence}:text
 }
 
 async function classify(page,n){
@@ -261,7 +261,7 @@ async function pdfStructure(source){
    if(index>=0&&index<source.numPages)return {title:item.title.trim().slice(0,120),page:index+1}
   }catch{}
  }))
- return {documentTitle:metadata?.info?.Title?.trim().slice(0,160)||undefined,outline:outline.filter(Boolean)}
+ return {documentAuthor:metadata?.info?.Author?.trim()?.slice(0,120),documentTitle:metadata?.info?.Title?.trim().slice(0,160)||undefined,outline:outline.filter(Boolean)}
 }
 
 export async function indexFile(doc,onProgress,onStructure){

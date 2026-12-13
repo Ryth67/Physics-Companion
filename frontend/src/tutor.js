@@ -22,7 +22,7 @@ export function resolveCitations(result,source,live){
 export function currentSource(docs,ref){
  const doc=docs.find(d=>d.id===ref.docId)
  const page=doc?.pages[ref.page-1]
- if(!page||documentVersion(doc)!==ref.revision)return null
+ if(!page||documentVersion(doc)!==ref.revision&&!doc.ocrAncestors?.includes(ref.revision))return null
  const raw=page.raw??page.text
  if(raw.slice(ref.offset,ref.offset+ref.excerpt.length)!==ref.excerpt)return null
  return doc

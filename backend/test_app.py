@@ -4,6 +4,14 @@ from fastapi.testclient import TestClient
 from backend.app import app
 
 class TutorTests(unittest.TestCase):
+    def test_local_material_check(self):
+        job={"expressions":["(x+1)^2=x^2+2*x+1","2+2=5","F=ma"]}
+        path="/api/material-check"
+        self.assertEqual(self.client.post(path,json=job).status_code,403)
+        result=self.client.post(path,json=job,headers=self.headers).json()
+        self.assertEqual([c["status"] for c in result],["已通过符号验证","存在不一致","无法自动验证"])
+        self.assertEqual(self.client.post(path,json={"expressions":["x=x"]*6},headers=self.headers).status_code,422)
+
     def setUp(self):
         self.client=TestClient(app,base_url="http://localhost")
         self.headers={"X-Physics-Client":"workspace","Origin":"http://localhost"}

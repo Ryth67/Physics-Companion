@@ -52,13 +52,50 @@ export function needsOcr(page){
   (page.ocrCandidate||quality==='疑似乱码'||status!=='text')
 }
 
-function transcript(page,text){
- return {...correctedPage(page,text),ocr:true,corrected:false,quality:'OCR 待校对'}
+export function assessOcr(text,confidence){
+ const issues=[]
+ const clean=text.replace(/\s/g,'')
+ if(clean.length<12)issues.push('文字过少')
+ if(Number.isFinite(confidence)&&confidence<0.75)issues.push('引擎置信度低')
+ if(/[\uFFFD\uE000-\uF8FF\u0000-\u0008]|\(cid:\d+\)|[?？]{3,}/.test(text))issues.push('异常字符')
+ if(/[=≡][=+*/]|[=≡]\s*$/.test(text)||['()','[]','{}'].some(([a,b])=>text.split(a).length!==text.split(b).length))issues.push('公式可能不完整')
+ return issues
+}
+
+export async function autoRead(source,i,signal,read=recognizeImage){
+ let best,error
+ for(const size of [2400,1900]){
+  signal.throwIfAborted()
+  try{
+   const result=await read(source,i,AbortSignal.any([signal,AbortSignal.timeout(35000)]),size,true)
+   const issues=assessOcr(result.text,result.confidence)
+   if(!best||issues.length<best.issues.length)best={...result,issues}
+   if(!issues.length)break
+  }catch(e){error=e}
+ }
+ if(!best)throw error
+ return best
+}
+
+function transcript(page,text,confidence){
+ const issues=assessOcr(text,confidence)
+ return {...correctedPage(page,text),ocr:true,corrected:false,ocrConfidence:confidence,ocrIssues:issues,
+  quality:issues.length?'识别存疑':'已识别'}
+}
+
+export function autoPlan(doc,job){
+ if(doc.src||doc.temporary||!(/\.pdf$/i.test(doc.name)))return
+ if(job?.revision===doc.revision){
+  if(recoverable(job,doc))return job.status==='Paused'?undefined:null
+  if(['Cancelled','Failed','Completed'].includes(job.status))return
+ }
+ const indices=doc.pages.flatMap((p,i)=>needsOcr(p)?[i]:[])
+ if(indices.length)return job?.status==='Partial'?indices:indices.slice(0,6)
 }
 
 // Every completed page and the remaining queue are checkpointed together.
 // The last checkpoint remains resumable until the document transaction commits.
-export function batchTask(doc,report,retry,open=pdf,read=recognizeImage,store={}){
+export function batchTask(doc,report,retry,open=pdf,read=autoRead,store={}){
  const controller=new AbortController(),signal=controller.signal
  const pages=doc.pages.slice()
  const prior=recoverable(store.saved,doc)?store.saved:null
@@ -66,7 +103,7 @@ export function batchTask(doc,report,retry,open=pdf,read=recognizeImage,store={}
  const done=[]
  for(const item of prior?.done||[]){
   if(!allowed(item.i))continue
-  pages[item.i]=transcript(pages[item.i],item.text)
+  pages[item.i]=transcript(pages[item.i],item.text,item.confidence)
   done.push(item)
  }
  const failures=(prior?.failures||[]).filter(f=>allowed(f.i))
@@ -94,10 +131,11 @@ export function batchTask(doc,report,retry,open=pdf,read=recognizeImage,store={}
     current=pending[0]
     progress()
     try{
-     const text=await read(source,current,signal)
+     const result=await read(source,current,signal)
+     const {text,confidence}=typeof result==='string'?{text:result}:result
      if(signal.aborted)break
-     pages[current]=transcript(pages[current],text)
-     done.push({i:current,text})
+     pages[current]=transcript(pages[current],text,confidence)
+     done.push({i:current,text,confidence})
     }catch(error){
      if(signal.aborted)break
      failures.push({i:current,reason:error.message||'识别失败'})

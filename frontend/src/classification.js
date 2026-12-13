@@ -76,14 +76,26 @@ export function validClassification(value){
   Array.isArray(value.terms)&&value.terms.every(term=>typeof term==='string')&&(value.chapter==null||typeof value.chapter==='string')
 }
 
+export const reviewKey='pc-auto-classification'
+export function reviewEnabled(){
+ try{return window.localStorage.getItem(reviewKey)!=='off'}catch{return false}
+}
+export async function automaticReview(doc,enabled=reviewEnabled()){
+ const local=doc.classification
+ if(!enabled||local?.method!=='local'||!['pending','auto'].includes(local.status))return local
+ try{return await refineClassification(doc,local)}catch{return local}
+}
+function excerpt(text){
+ return text.slice(0,420).replace(/[\w.+-]+@[\w.-]+|(?:\+?86[- ]?)?1[3-9]\d{9}|(?:姓名|学号|电话|邮箱|地址|身份证)[：: ]+\S+/g,'…')
+}
 export async function refineClassification(doc,local){
- const readable=doc.pages.filter(page=>(page.text??'').trim()&&(page.quality!=='疑似乱码'||page.ocr||page.corrected))
- if(readable.reduce((size,page)=>size+page.text.replace(/\s/g,'').length,0)<100)return local
+ const readable=doc.pages.filter(page=>(page.text??'').trim()&&page.quality!=='识别存疑'&&(page.quality!=='疑似乱码'||page.corrected))
+ if(readable.reduce((size,page)=>size+page.text.replace(/\s/g,'').length,0)<1)return local
  const count=Math.min(12,readable.length)
  if(!count)return local
- const excerpts=Array.from({length:count},(_,i)=>readable[Math.round(i*(readable.length-1)/Math.max(1,count-1))].text.slice(0,420))
+ const excerpts=Array.from({length:count},(_,i)=>excerpt(readable[Math.round(i*(readable.length-1)/Math.max(1,count-1))].text))
  const result=await fetch('/api/classify',{method:'POST',headers:{'Content-Type':'application/json','X-Physics-Client':'workspace'},
-  signal:AbortSignal.timeout(25000),body:JSON.stringify({title:(doc.documentTitle||doc.name).slice(0,160),headings:local.headings.slice(0,20).map(h=>h.title),excerpts})})
+  signal:AbortSignal.timeout(25000),body:JSON.stringify({title:excerpt(doc.documentTitle||doc.name).slice(0,160),headings:local.headings.slice(0,20).map(h=>excerpt(h.title).slice(0,120)),excerpts})})
  if(!result.ok)throw Error('在线复核不可用，已保留本地分类')
  const ai=await result.json()
  if(!fields.includes(ai.primary)||!Array.isArray(ai.fields)||!ai.fields.every(f=>fields.includes(f))||!['high','medium','low'].includes(ai.confidence))
