@@ -40,6 +40,14 @@ class ConstructionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_construction(value, [{}])
 
+    def test_unambiguous_symbolic_quote(self):
+        value = example()
+        value["paths"][0]["steps"][1]["citations"] = ["S4"]
+        result = check_construction(value, [{}], [{"source":"S4"}])
+        self.assertEqual(result["paths"][0]["steps"][1]["citations"], [1])
+        with self.assertRaises(ValueError):
+            check_construction(value, [{},{}], [{"source":"S4"},{"source":"S4"}])
+
     def test_cross_path_validation(self):
         value = example()
         other = deepcopy(value["paths"][0])

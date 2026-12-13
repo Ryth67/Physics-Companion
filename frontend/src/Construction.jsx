@@ -33,6 +33,9 @@ export function toMarkdown(data,path,refs,notes){
  if(notes.own?.length)parts.push('## 我的推导步骤',...notes.own.flatMap(node=>[
   '### '+node.goal,node.operation,...(node.formula?['$$\n'+node.formula+'\n$$']:[]),'依据 · '+node.basis,'条件 · '+node.conditions
  ]))
+ const nodes=personalNodes(path,notes)
+ if(notes.edges?.length)parts.push('## 我的推导关系',...notes.edges.map(edge=>
+  nodeLabel(nodes,edge.start)+' → '+edge.kind+' → '+nodeLabel(nodes,edge.end)+'\n\n依据 · '+edge.basis+'\n\n条件 · '+edge.conditions))
  if(notes.insights)parts.push('## 我的灵感',notes.insights)
  if(notes.links)parts.push('## 我的知识关联',notes.links)
  if(notes.summary)parts.push('## 我的理解',notes.summary)
@@ -42,6 +45,41 @@ export function toMarkdown(data,path,refs,notes){
    '### '+insight.title+' · '+insight.rigor+'\n\n'+insight.connection+'\n\n'+insight.value+'\n\n'+insight.understanding+'\n\n'+insight.conditions+'\n\n'+[insight.dimension,insight.basis,insight.confidence,insight.exploration].filter(Boolean).join('\n\n')))
  }
  return parts.join('\n\n')+'\n'
+}
+
+const relationKinds=['推导得到','依赖','使用','等价','特殊情形','应用','结构类比']
+function personalNodes(path,notes){
+ return [
+  ...path.steps.map((node,i)=>({id:'ai-'+i,label:'AI · '+node.goal})),
+  ...(notes.own||[]).map((node,i)=>({id:node.id??'legacy-'+i,label:'用户 · '+(node.goal||'步骤 '+(i+1))}))
+ ]
+}
+const nodeLabel=(nodes,id)=>nodes.find(n=>n.id===id)?.label??'已移除的步骤'
+
+function PersonalRelations({path,notes,edit}){
+ const nodes=personalNodes(path,notes)
+ const initial={start:nodes[0].id,end:nodes[1].id,kind:'依赖',basis:'',conditions:''}
+ const [draft,Draft]=useState(initial)
+ const field=(key,value)=>Draft(old=>({...old,[key]:value}))
+ const valid=nodes.some(n=>n.id===draft.start)&&nodes.some(n=>n.id===draft.end)&&
+  draft.start!==draft.end&&draft.basis.trim()&&draft.conditions.trim()
+ return <details><summary>添加个人推导关系</summary>
+  {[['start','起点'],['end','终点']].map(([key,label])=><label key={key}>{label}
+   <select value={draft[key]} onChange={e=>field(key,e.target.value)}>{nodes.map(node=>
+    <option key={node.id} value={node.id}>{node.label}</option>)}</select></label>)}
+  <label>关系<select value={draft.kind} onChange={e=>field('kind',e.target.value)}>
+   {relationKinds.map(kind=><option key={kind}>{kind}</option>)}</select></label>
+  <label>我的依据<textarea value={draft.basis} onChange={e=>field('basis',e.target.value)} maxLength={5000}/></label>
+  <label>成立条件<textarea value={draft.conditions} onChange={e=>field('conditions',e.target.value)} maxLength={5000}/></label>
+  <button disabled={!valid} onClick={()=>{
+   edit({edges:[...(notes.edges||[]),{...draft,id:crypto.randomUUID(),origin:'user'}]})
+   Draft(initial)
+  }}>添加关系</button>
+  {(notes.edges||[]).map(edge=><div key={edge.id}><h4>{nodeLabel(nodes,edge.start)} → {edge.kind} → {nodeLabel(nodes,edge.end)}</h4>
+   <Rich>{edge.basis}</Rich><p className="note">用户关系 · {edge.conditions}</p>
+   <button onClick={()=>edit({edges:notes.edges.filter(item=>item.id!==edge.id)})}>移除此关系</button>
+  </div>)}
+ </details>
 }
 
 function download(data,path,refs,notes){
@@ -145,13 +183,14 @@ export default function Construction({recordId,data,refs,docs,open,ask,networkPa
    </div>)}
   </details>}
   <details><summary>整理为我的讲义</summary>
-   <button onClick={()=>edit({own:[...(notes.own||[]),{goal:'',operation:'',formula:'',basis:'',conditions:''}]})}>添加我的步骤</button>
+   <button onClick={()=>edit({own:[...(notes.own||[]),{id:crypto.randomUUID(),goal:'',operation:'',formula:'',basis:'',conditions:''}]})}>添加我的步骤</button>
    {(notes.own||[]).map((node,i)=><details key={i} open><summary>用户步骤 {i+1} · {node.goal||'未命名'}</summary>
     {[['goal','目标'],['operation','解释或推导'],['formula','LaTeX 公式'],['basis','依据'],['conditions','成立条件']].map(([key,label])=>
      <label key={key}>{label}<textarea value={node[key]} onChange={e=>editOwn(i,key,e.target.value)} maxLength={5000}/></label>)}
     {node.formula&&<Rich>{'$$\n'+node.formula+'\n$$'}</Rich>}
     <button onClick={()=>edit({own:notes.own.filter((_,n)=>n!==i)})}>移除此用户步骤</button>
    </details>)}
+   <PersonalRelations key={id} path={path} notes={notes} edit={edit}/>
    {[['insights','我的灵感'],['links','我的知识关联'],['summary','我的理解'],['web','我补充的网络资料']].map(([key,label])=>
     <label key={key}>{label}<textarea value={notes[key]||''} onChange={e=>edit({[key]:e.target.value})} maxLength={5000}/></label>)}
   </details>

@@ -126,7 +126,7 @@ def issues(result, job):
         return [str(error)]
     if job.construction:
         try:
-            result["_construction"] = check_construction(result.get("construction"), citations)
+            result["_construction"] = check_construction(result.get("construction"), citations, result.get("citations", []))
         except ValidationError as error:
             problems = [".".join(map(str, item["loc"])) + " " + item["msg"]
                         for item in error.errors(include_url=False, include_input=False)[:3]]

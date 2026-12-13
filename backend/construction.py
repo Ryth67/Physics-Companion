@@ -1,3 +1,4 @@
+from copy import deepcopy
 import json
 from pathlib import Path as FilePath
 from typing import Literal
@@ -102,8 +103,29 @@ class Construction(BaseModel):
     cross_relations: list[CrossRelation] = Field(default_factory=list, max_length=12)
 
 
-def check_construction(raw, citations):
-    plan = Construction.model_validate(raw)
+def check_construction(raw, citations, raw_citations=()):
+    # A provider sometimes returns a symbolic source label instead of an
+    # index. Resolve it only when exactly one checked quote has that label.
+    positions = {}
+    for index, ref in enumerate(raw_citations, 1):
+        if index <= len(citations) and isinstance(ref, dict):
+            positions.setdefault(ref.get("source"), []).append(index)
+    aliases = {key: items[0] for key, items in positions.items() if len(items) == 1}
+
+    def normalize(value):
+        if isinstance(value, dict):
+            refs = value.get("citations")
+            if isinstance(refs, list):
+                value["citations"] = [aliases.get(ref, ref) if isinstance(ref, str) else ref for ref in refs]
+            for child in value.values():
+                normalize(child)
+        elif isinstance(value, list):
+            for child in value:
+                normalize(child)
+
+    data = deepcopy(raw)
+    normalize(data)
+    plan = Construction.model_validate(data)
     if plan.recommended > len(plan.paths) or len({p.title for p in plan.paths}) != len(plan.paths):
         raise ValueError("推荐路径或路径名称不合法")
     valid_models = MODEL_IDS | {"none"}
@@ -160,7 +182,7 @@ confidence（有明确依据/待核对/启发性类比）、citations。只连�
 cross_relations 使用与 relations 相同的字段，并加上 start_path、end_path（从 1 起的路径编号）。可把不同路径的前提接到共享结论，也可标记等价关系；只在有具体依据时填写，推导箭头禁止成环。
 insights 可为空，最多 3 条。字段 title、connection、value、understanding、rigor（严格数学关系/依赖条件/启发性类比）、conditions、citations、basis（数学依据）、confidence（有明确依据/待核对/启发性类比）、exploration（可探索的问题）、dimension（数学结构/推导方法/共用工具/特殊情形/极限/对称与守恒/理论表述）。
 不同路径结论只在给定条件下可比较。不要把形式相似写成等价。
-上述 citations 都是顶层 citations 数组中从 1 起的索引，只有逐字证据确实支持该步骤或关系时才填写。无证据写空数组。
+上述 citations 都是顶层 citations 数组中从 1 起的索引，例如顶层 citations 有两条，步骤只能填写 [1]、[2]、[1,2] 或 []，序号按数组位置计，与 S 编号无关。只有逐字证据确实支持该步骤或关系时才填写。无证据写空数组。若确有相关资料，至少在一个步骤中绑定与当前变换直接对应的短引文。正交投影必须明确归一化、零模及对称性条件；不同变换约定不得混用。
 步骤可选 model 字段，只有假设吻合时才填模型 ID，禁止输出可执行代码。顶层 model 可留 none（仅用于旧专题兼容）。
 已注册模型：wave（无衰减行波）、superposition（等幅同频同向叠加）、single_slit/double_slit/multi_slit（理想远场矩形缝）、polarization/quarter_wave/half_wave（理想 Jones 模型）、square_wave（±1 奇方波）、fourier_transform（矩形窗）、wave_packet（无色散高斯波包）、ode（欠阻尼振子）、eigenfunction（无限深势阱）。
 

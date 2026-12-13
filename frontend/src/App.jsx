@@ -15,15 +15,26 @@ import Reader,{Citation} from './Reader'
 import {Rich,formulas} from './Rich'
 
 function NetworkPage({params,history,docs,open}){
- const savedRecord=Object.values(notebooks()).find(item=>item.id===params.id)
- const message=Object.values(history).flatMap(chat=>chat.messages).find(item=>item.id===params.id&&item.construction)
- const data=message?.construction??savedRecord?.data
- const refs=message?.references??savedRecord?.refs
- if(!data)return <article className="networkPage"><p>找不到专题。请从当前浏览器的 Tutor 或个人推导打开知识谱。</p></article>
+ const records=new Map(Object.values(notebooks()).map(record=>[record.id,record]))
+ for(const chat of Object.values(history)){
+  for(const item of chat.messages){
+   if(item.construction)records.set(item.id,{id:item.id,data:item.construction,refs:item.references})
+  }
+ }
+ const record=records.get(params.id)
+ if(!record)return <article className="networkPage"><div className="inner">
+  <h1>知识谱</h1>
+  {params.id&&<p>当前浏览器找不到这个专题。</p>}
+  {records.size?[...records.values()].reverse().map(item=><p key={item.id}>
+   <a className="link" href={url('knowledge-network',{id:item.id})}>{item.data.topic}</a></p>):
+   <p>在 Tutor 中使用「显化推导」，生成的专题会显示在这里。</p>}
+ </div></article>
+ const {data,refs}=record
  const rawPath=Number(params.path),rawStep=Number(params.step)
  const path=Number.isInteger(rawPath)&&data.paths[rawPath]?rawPath:data.recommended-1
  const step=Number.isInteger(rawStep)&&data.paths[path].steps[rawStep]?rawStep:0
  return <article className="networkPage"><div className="inner">
+  <a className="link" href={url("knowledge-network")}>所有专题</a>
   <Construction recordId={params.id} data={data} refs={refs} docs={docs} open={open} networkPage initialPath={path} initialStep={step}/>
  </div></article>
 }
@@ -201,6 +212,7 @@ export default function App(){
  <button title="用户设置" onClick={()=>go(page==='settings'?'':'settings')}><Settings/></button></header>}
  <main className={rail?'withContext':''}>
  {show&&<aside className="history"><h3>对话历史</h3>
+ <a className="link" href={url("knowledge-network")} target="_blank" rel="noopener">知识谱 ↗</a>
  {Object.entries(notebooks()).map(([id,record])=><button key={id} onClick={()=>{Notebook(record);Y(false)}}>
   我的推导 · {record.data.topic} · {record.data.paths[record.pathIndex].title}</button>)}{past.map((a,i)=><button key={i} onClick={()=>{
  const k=a.course+'-'+a.chapter+':past-'+i
@@ -273,7 +285,7 @@ export default function App(){
  {!home&&<div className="levels">{levels.map((v,n)=><button key={v} aria-pressed={n===level} title={['基础概念与分步解释','简明回答与关键推导','完整推导、条件与极限'][n]} onClick={()=>update('level',n)}>{v}</button>)}</div>}
  <span className="grow"/>
  {!home&&<button className="revise" disabled={!!pending||(!last&&!chat.draft.trim())} onClick={()=>J(!editing)}>提示词修正</button>}
- {home&&chat.draft.trim()&&prefs.live&&<button onClick={()=>send(false,'',false,true)}>显化推导</button>}
+ {home&&prefs.live&&<button disabled={!chat.draft.trim()} title="按定义、数学步骤和结论展开" onClick={()=>send(false,'',false,true)}>显化推导</button>}
  {!home&&<button className="deep"  disabled={editing||!!pending||!last&&!chat.draft.trim()} title={'使用 '+prefs.advanced+' 分析输入或上一问'} onClick={()=>send(true)}>✦ 深度分析</button>}
  {pending?<button onClick={()=>abort.current?.abort()}>停止生成</button>:<button className="send" disabled={editing||!!pending} aria-label="发送问题" title="发送" onClick={()=>send()}><ArrowUp/></button>}</div></div>
  <small className="connection">{prefs.live?(network.loading?'正在检查本地服务':network.configured?(network.connected?'DeepSeek 在线':'DeepSeek 已配置')+' · 发送时使用匹配摘录':network.detail):network.detail&&location.protocol==='file:'?network.detail:'离线检索'} · Shift + Enter 换行</small></footer>

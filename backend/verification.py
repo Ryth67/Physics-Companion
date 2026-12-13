@@ -37,7 +37,7 @@ async def review(result, job, attempt):
             expressions.append(expression)
         if len(expressions) == 5:
             break
-    paths = result.get("_construction", {}).get("paths", [])
+    paths = result.get("_construction", {}).get("paths", []) if job.construction else []
     if paths:
         # Round-robin samples across paths so an alternative is not starved.
         for steps in zip(*(p["steps"] for p in paths), strict=False):

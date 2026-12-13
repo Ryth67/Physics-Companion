@@ -1,4 +1,4 @@
-import React,{useMemo,useState} from 'react'
+import React,{useEffect,useMemo,useState} from 'react'
 import {Rich} from './Rich'
 import {models} from './models'
 export {intensity,squareWave} from './models'
@@ -14,6 +14,18 @@ export function sampleModel(model,values,count=512){
 
 function Plot({model}){
  const [values,Values]=useState(()=>Object.fromEntries(model.parameters.map(p=>[p.id,p.initial])))
+ const [playing,Play]=useState(false)
+ const time=model.parameters.find(parameter=>parameter.id==='t')
+ useEffect(()=>{
+  if(!playing||!time)return
+  const id=setInterval(()=>{
+   Values(old=>{
+    const next=old.t+time.step
+    return {...old,t:next>time.max?time.min:Number(next.toFixed(4))}
+   })
+  },25)
+  return ()=>clearInterval(id)
+ },[playing,time])
  const points=useMemo(()=>sampleModel(model,values),[model,values])
  const [left,right]=model.x.domain,[bottom,top]=model.y.domain
  const width=model.parametric?210:510
@@ -39,7 +51,10 @@ function Plot({model}){
     const value=+e.target.value
     Values(old=>({...old,[p.id]:value}))
    }}/></label>)}
-  <button onClick={()=>Values(Object.fromEntries(model.parameters.map(p=>[p.id,p.initial])))}>恢复初值</button>
+  <div className="row">
+   {time&&<button aria-pressed={playing} onClick={()=>Play(v=>!v)}>{playing?'暂停':'播放传播'}</button>}
+   <button onClick={()=>{Play(false);Values(Object.fromEntries(model.parameters.map(p=>[p.id,p.initial])))}}>恢复初值</button>
+  </div>
  </>
 }
 export function ModelPlot({model}){

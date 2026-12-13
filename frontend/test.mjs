@@ -53,6 +53,7 @@ $$\begin{matrix}\alpha&\beta\\1&2\end{matrix}$$`
   globalThis.innerWidth=width
   const html=renderToStaticMarkup(createElement(App))
   assert.ok(html.includes('今天想弄懂哪个物理问题'))
+  assert.doesNotMatch(html,/学习辅助/)
   assert.equal((html.match(/<textarea/g)||[]).length,1)
   assert.ok(!html.includes('leftRail')&&!html.includes('aria-label="当前课程"'))
   console.log(width,'render passed')
@@ -383,6 +384,12 @@ $$\begin{matrix}\alpha&\beta\\1&2\end{matrix}$$`
  const construct=[...document.querySelectorAll('.turnActions button')].find(btn=>btn.textContent==='显化推导')
  await act(async()=>construct.click())
  assert.equal(el('.construction h3').textContent,'周期的推导')
+ await pressLater('.construction button','展开局部知识谱')
+ assert.ok(el('.derivationNetwork button'))
+ const networkLink=el('.construction a[href*="knowledge-network"]').getAttribute('href')
+ assert.ok(networkLink.includes('id='))
+ async function pressLater(scope,label){await act(async()=>[...document.querySelectorAll(scope)].find(button=>button.textContent===label).click())}
+
  const press=async (scope,label)=>act(async()=>[...document.querySelectorAll(scope)].find(button=>button.textContent===label).click())
  await press('.construction button','下一步')
  assert.match(el('.derivationStep h4').textContent,/B ·/)
@@ -400,6 +407,21 @@ $$\begin{matrix}\alpha&\beta\\1&2\end{matrix}$$`
  await press('.constructionNotebook button','关闭个人推导')
  globalThis.fetch=originalFetch
  await act(async()=>linked.unmount())
+ window.history.pushState(null,'','/')
+ const fresh=createRoot(document.getElementById('root'))
+ await act(async()=>fresh.render(createElement(App)))
+ assert.ok(el('.welcome'),'reload should begin at new conversation')
+ assert.equal(el('.composer textarea').value,'')
+ await click('[title=对话历史]')
+ assert.match(el('.history').textContent,/周期/)
+ await act(async()=>fresh.unmount())
+ window.history.pushState(null,'',networkLink)
+ const graph=createRoot(document.getElementById('root'))
+ await act(async()=>graph.render(createElement(App)))
+ assert.ok(el('.networkPage .derivationNetwork'))
+ assert.equal(el('.networkPage .construction h3').textContent,'周期的推导')
+ await act(async()=>graph.unmount())
+
  console.log('linked tutor, prompt preview and opt-in model requests passed')
  console.log('navigation, reader controls, drafts, history, levels, model separation and filters passed')
 }finally{await vite.close()}
