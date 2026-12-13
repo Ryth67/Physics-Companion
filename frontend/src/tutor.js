@@ -36,15 +36,16 @@ export function buildInstruction({format,style,level,deep}){
  deep?'深入复核条件、推导和其他方法。':'',
  ['','只提引导性问题，不揭示答案。','只提供下一层提示。','完整作答。','先给训练题，等待用户作答。'][style]].join(' ')
 }
-export async function requestAI(payload, onPreview){
+export async function requestAI(payload, onPreview,signal){
  let res
  try {
   res=await fetch('/api/tutor',{
-   method:'POST',
+   method:'POST',signal,
    headers:{'Content-Type':'application/json','X-Physics-Client':'workspace'},
    body:JSON.stringify({...payload,model:payload.model?.trim()||undefined,stream:!!onPreview})
   })
- } catch {
+ } catch (error) {
+  if(signal?.aborted)throw error
   throw Error('无法连接本地 AI 服务，请确认 FastAPI 已启动')
  }
  const type=res.headers.get('content-type')||''
@@ -61,7 +62,7 @@ export async function requestAI(payload, onPreview){
  try{
   while(true){
    let packet
-   try{packet=await reader.read()}catch{throw Error('连接中断，请重试')}
+   try{packet=await reader.read()}catch(error){if(signal?.aborted)throw error;throw Error('连接中断，请重试')}
    if(packet.done)break
    pending+=decoder.decode(packet.value,{stream:true})
    const lines=pending.split('\n')

@@ -54,6 +54,13 @@ class TutorTests(unittest.TestCase):
         call.return_value='{"answer":"错误","citations":[{"source":"S1","quote":"E = a"}]}'
         self.assertEqual(request().status_code,422)
 
+    @patch("backend.app.get_provider")
+    def test_service_status(self, provider):
+        self.assertEqual(self.client.get("/api/status").json(), {"configured": True})
+        from backend.providers import ProviderError
+        provider.side_effect = ProviderError(503,"配置缺失")
+        self.assertEqual(self.client.get("/api/status").json(), {"configured": False,"detail":"配置缺失"})
+
     def test_pages(self):
         for url in ["/","/knowledge?doc=sample&p=2","/settings"]:
             page=self.client.get(url)

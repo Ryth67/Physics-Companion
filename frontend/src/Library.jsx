@@ -1,7 +1,9 @@
+import {invalidateTasks,withOcrLock} from './batch.js'
+import {documents,protect} from './backup'
 import {BatchPanel,useBatch} from './Batch.jsx'
 import {Links} from './Context'
 import React,{useState,useEffect} from 'react'
-import {get,set,update,del,values,createStore} from 'idb-keyval'
+import {get,update,values} from 'idb-keyval'
 import {ArrowLeft,Upload,Search,Settings,Info,ChevronDown,X} from 'lucide-react'
 import {courses,sampleDoc,types} from './data'
 import {correctedPage,recognizePage,indexFile,locate,summary,pageInfo,labels} from './documents'
@@ -10,21 +12,23 @@ import Reader from './Reader'
 import {Rich} from './Rich'
 
 export function useDocuments(){
+ const [ready,Ready]=useState(typeof indexedDB==='undefined')
  const [docs,D]=useState([sampleDoc]),[status,U]=useState(''),[busy,B]=useState(false)
- const [db]=useState(()=>typeof indexedDB==='undefined'?null:createStore('physics-companion','documents'))
+ const [generation,reload]=useState(0)
+ const [db]=useState(()=>typeof indexedDB==='undefined'?null:documents)
  useEffect(()=>{
   let live=true
   const refresh=event=>{
    if(!db||event&&event.key!=='pc-docs')return
    values(db).then(items=>{
     if(live)D(old=>[sampleDoc,...items.map(item=>old.find(d=>d.id===item.id&&d.revision===item.revision)||item),...old.filter(d=>d.temporary&&!items.some(item=>item.id===d.id))])
-   }).catch(()=>U('本地缓存不可用，仅在本次会话保留'))
+   }).catch(()=>U('本地缓存不可用，仅在本次会话保留')).finally(()=>{if(live)Ready(true)})
   }
   refresh()
   window.addEventListener('storage',refresh)
 
   return ()=>{live=false;window.removeEventListener('storage',refresh)}
- },[db])
+ },[db,generation])
  function notify(){try{window.localStorage.setItem('pc-docs',String(Date.now()))}catch{}}
  async function add(file,course,chapter,type,reindex=false){
   B(true);U('正在提取正文…')
@@ -48,23 +52,58 @@ export function useDocuments(){
    }
    D(old=>[...old.filter(d=>d.id!==id),doc])
    U(/\.pdf$/i.test(doc.name)?summary(doc.pages):'已建立本地索引')
-   try{if(!db)throw Error();await set(id,doc,db);notify()}catch{doc.temporary=true;U(message=>message+' · 本地缓存不可用，仅在本次会话保留')}
+   try{
+    if(!db)throw Error()
+    let duplicate
+    await update(id,current=>{
+     duplicate=current
+     return current??doc
+    },db)
+    if(duplicate){
+     doc=duplicate
+     D(old=>[...old.filter(d=>d.id!==id),duplicate]);U('已复用其他页面保存的版本')
+    }else notify()
+   }catch{doc.temporary=true;U(message=>message+' · 本地缓存不可用，仅在本次会话保留')}
    return doc
   }catch(e){U('解析失败 · '+e.message)}
   finally{B(false)}
  }
  async function remove(doc){
-  try{if(db)await del(doc.id,db);D(old=>old.filter(d=>d.id!==doc.id));notify();U('已移除材料')}
-  catch{U('无法删除本地缓存')}
+  B(true)
+  try{
+   if(db&&!doc.temporary){
+    await withOcrLock(doc.id,async()=>{
+     await protect('删除前')
+     await db('readwrite',store=>new Promise((resolve,reject)=>{
+      const tx=store.transaction
+      tx.oncomplete=resolve
+      tx.onabort=()=>reject(Error('资料已变动，请重新打开'))
+      const request=store.get(doc.id)
+      request.onsuccess=()=>{
+       if(!request.result||documentVersion(request.result)!==documentVersion(doc)){tx.abort();return}
+       store.delete(doc.id)
+      }
+     }))
+     await invalidateTasks([doc.id]).catch(()=>{})
+    })
+   }
+   D(old=>old.filter(d=>d.id!==doc.id));notify();U('已移除材料');return true
+  }catch(e){U('未删除 · '+e.message);return false}
+  finally{B(false)}
  }
- async function correct(doc,index,text){
+ async function correct(doc,index,text,recognized){
   const pages=doc.pages.slice()
-  pages[index]=correctedPage(pages[index],text)
+  const before=pages[index]
+  const log=[...(before.corrections||[])]
+  if(before.corrected&&!log.length)log.push({text:before.text,revision:doc.revision})
+  log.push({text:text.trim(),at:Date.now(),from:doc.revision,ocr:recognized??(before.ocr?before.text:undefined)})
+  pages[index]={...correctedPage(before,text),corrections:log}
   return publishPages(doc,pages,'校对已应用')
  }
  async function publishPages(doc,pages,message){
   const next={...doc,pages,revision:crypto.randomUUID()}
   if(db&&!doc.temporary){
+   await protect(message+'前')
    await update(doc.id,current=>{
     if(!current||documentVersion(current)!==documentVersion(doc))throw Error('讲义已变更，请重新打开')
     return next
@@ -75,7 +114,7 @@ export function useDocuments(){
   U(message+' · '+summary(pages)+(doc.temporary?' · 仅本次会话':''))
   return next
  }
- return {docs,add,remove,status,busy,correct,publishPages}
+ return {docs,ready,add,remove,status,busy,correct,publishPages,refresh:()=>reload(n=>n+1)}
 }
 export function UploadField({submit,busy}){
  return <label className="upload" title="导入 PDF、DOCX、TXT 或 Markdown"><Upload/>选择文件<input type="file" hidden disabled={busy} accept=".pdf,.docx,.md,.markdown,.txt" onChange={e=>{const f=e.target.files[0];if(f)submit(f);e.target.value=''}}/></label>
@@ -84,6 +123,7 @@ export function UploadField({submit,busy}){
 function PageEditor({doc,index,save,cancel}){
  const page=doc.pages[index]
  const [text,T]=useState(page.raw??page.text),[busy,B]=useState(false),[error,E]=useState('')
+ const [recognized,OCR]=useState(null)
  const [controller]=useState(()=>new AbortController())
  useEffect(()=>()=>controller.abort(),[controller])
  async function run(action){
@@ -93,12 +133,15 @@ function PageEditor({doc,index,save,cancel}){
  return <div className="pageEditor">
   <strong>校对第 {index+1} 页</strong>
   <p>本机识别只处理当前页。请对照原件核对公式、符号与阅读顺序。</p>
-  <button disabled={busy} onClick={()=>run(async()=>T(await recognizePage(doc,index,controller.signal)))}>本地 OCR 识别</button>
+  <button disabled={busy} onClick={()=>run(async()=>{const result=await recognizePage(doc,index,controller.signal);OCR(result);T(result)})}>本地 OCR 识别</button>
   <textarea aria-label="校对文本" maxLength={60000} disabled={busy} value={text} onChange={e=>T(e.target.value)}/>
   {(page.corrected||page.ocr)&&<details><summary>首次提取文本</summary><pre>{page.originalRaw||'无文字层'}</pre></details>}
+  {!!page.corrections?.length&&<details><summary>校对记录 · {page.corrections.length}</summary>
+   {page.corrections.map((r,i)=><details key={i}><summary>{r.at?new Date(r.at).toLocaleString():'旧版本'}</summary>
+    {r.ocr&&<pre>OCR · {r.ocr}</pre>}<pre>{r.text}</pre></details>)}</details>}
   <div className="note">保存将更新检索与 Tutor 引用，旧版本引用会失效。原 PDF 保持不变。</div>
   <div role="status">{busy?'正在处理…':error}</div>
-  <div className="row"><button className="selected" disabled={busy||!text.trim()||(!page.ocr&&text===page.raw)} onClick={()=>run(()=>save(text))}>确认更新索引</button>
+  <div className="row"><button className="selected" disabled={busy||!text.trim()||(!page.ocr&&text===page.raw)} onClick={()=>run(()=>save(text,recognized))}>确认更新索引</button>
   <button disabled={busy} onClick={cancel}>取消</button></div>
  </div>
 }
@@ -146,15 +189,15 @@ export function Library({go,store,course,chapter}){
    {controls}
    <span className="grow"/>
    <button title="检索讲义" onClick={()=>toggle('search')}><Search/></button>
-   {(batch.job?.running||p&&!doc.src&&/\.pdf$/i.test(doc.name))&&<button title="批量识别" onClick={()=>toggle('batch')}>OCR {batch.job?.running?batch.job.completed+'/'+batch.job.count:batch.job?.id===doc?.id?'✓':''}</button>}
+   {(batch.recoverable||batch.job?.running||p&&!doc.src&&/\.pdf$/i.test(doc.name))&&<button title="批量识别" onClick={()=>toggle('batch')}>OCR {batch.job?.running?batch.job.completed+'/'+batch.job.count:batch.recoverable?'· 可恢复':batch.job?.id===doc?.id?'✓':''}</button>}
    {p&&<button title="页面关联"  onClick={()=>toggle('info')}><Info/></button>}
    <button title="用户设置" onClick={()=>go('settings')}><Settings/></button>
    <button className="upload" aria-expanded={panel==='upload'} onClick={()=>toggle('upload')}><Upload/>导入讲义</button>
    </nav>
    {panel&&<div role="dialog" className={'deskPanel '+(panel==='upload'?'importPanel':panel)}>
    {panel!=='edit'&&<button className="dismiss" title="收起" onClick={()=>L('')}><X/></button>}
-   {panel==='edit'&&editing&&<PageEditor doc={editing.doc} index={editing.index} cancel={()=>L('')} save={async text=>{
-    const next=await store.correct(editing.doc,editing.index,text)
+   {panel==='edit'&&editing&&<PageEditor doc={editing.doc} index={editing.index} cancel={()=>L('')} save={async (text,recognized)=>{
+    const next=await store.correct(editing.doc,editing.index,text,recognized)
     D('');choose(next,editing.index)
    }}/>}
    {panel==='batch'&&<BatchPanel batch={batch} doc={p?doc:null} busy={busy} visit={index=>choose(doc,index)}/>}
@@ -163,7 +206,7 @@ export function Library({go,store,course,chapter}){
    <button className={d===doc?'selected':''} onClick={()=>choose(d)}>{d.name}</button>
    <div className="note">{courses[d.course].name} · {d.type} · {/\.pdf$/i.test(d.name)?summary(d.pages):d.pages.length+' 段'}</div>
    {d===doc&&<>{!d.src&&<div className="row"><button disabled={busy} onClick={async()=>{D('');const next=await add(d.file,d.course,d.chapter,d.type,true);if(next)choose(next,Math.min(page,next.pages.length-1))}}>重新分析</button>
- <button disabled={busy} onClick={()=>{if(confirm){remove(d);choose(sampleDoc)}else C(true)}}>{confirm?'确认删除':'删除'}</button>{confirm&&<button onClick={()=>C(false)}>取消</button>}</div>}</>}
+ <button disabled={busy} onClick={async()=>{if(confirm){if(await remove(d))choose(sampleDoc)}else C(true)}}>{confirm?'确认删除':'删除'}</button>{confirm&&<button onClick={()=>C(false)}>取消</button>}</div>}</>}
    </div>)}</div>}
    {panel==='upload'&&<div className="row wrap importBar"><select aria-label="导入至章节" value={c+'-'+h} onChange={e=>H(e.target.value.split('-').map(Number))}>{courses.flatMap((v,j)=>v.chapters.map((t,k)=><option key={j+'-'+k} value={j+'-'+k}>{v.name} · {t}</option>))}</select>
  <select aria-label="新材料类型" value={kind} onChange={e=>K(e.target.value)}>{types.map(t=><option key={t}>{t}</option>)}</select>
@@ -175,9 +218,9 @@ export function Library({go,store,course,chapter}){
  <select aria-label="类型筛选" value={type} onChange={e=>T(e.target.value)}><option value="">全部类型</option>{types.map(t=><option key={t}>{t}</option>)}</select>
 </div>
    {query&&<article className="results"><h3>检索结果 · {results.length}</h3>
-   {results.slice(0,shown).map(({d,i,term,pos,excerpt,adjacent,chunk,relevance})=><div className="resultRow" key={chunk?.fragmentId||d.id+':'+i}>
+   {results.slice(0,shown).map(({d,i,term,pos,excerpt,adjacent,chunk,relevance,method})=><div className="resultRow" key={chunk?.fragmentId||d.id+':'+i}>
     <button onClick={()=>choose(d,i,term,pos)}><b>{d.name} · {locate(d,i)}{adjacent!=null&&" · 跨页命中"}</b>
-    <small>{d.pages[i].corrected?'校对文本 · ':d.pages[i].ocr?'OCR 待校对 · ':''}{chunk?.chapter||courses[d.course].chapters[d.chapter]} · {d.type} · {relevance}</small>{excerpt}</button>
+    <small>{d.pages[i].corrected?'校对文本 · ':d.pages[i].ocr?'OCR 待校对 · ':''}{chunk?.chapter||courses[d.course].chapters[d.chapter]} · {d.type} · {relevance} · {method||'关键词'}</small>{excerpt}</button>
     <a title="新标签页打开" href={readLink(d,i,term,pos)} target="_blank" rel="noopener">↗</a>
    </div>)}
    {shown<results.length&&<button onClick={()=>show(shown+60)}>显示更多结果</button>}</article>}</>}

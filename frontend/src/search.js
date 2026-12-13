@@ -1,3 +1,4 @@
+import {graphEmbedding} from './physicsEmbedding'
 import {chunksFor,documentVersion} from './chunks'
 export {documentVersion}
 import {courses} from './data'
@@ -57,10 +58,12 @@ const topics=[
  [['塞曼效应','Zeeman'],['自旋','磁矩','角动量']],
  [['德布罗意','物质波','λ=h/p'],['动量','普朗克常量']]
 ]
+const graph=graphEmbedding(topics)
+export const knowledgeLinks=graph.related
 groups.push(...topics.map(([names])=>names))
 export function prerequisites(q){
  const query=norm(q)
- return [...new Set(topics.filter(([names])=>names.some(name=>query.includes(norm(name)))).flatMap(([,terms])=>terms))]
+ return [...new Set([...graph.related(q).parents,...topics.filter(([names])=>names.some(name=>query.includes(norm(name)))).flatMap(([,terms])=>terms)])]
 }
 export function concepts(q){return groups.filter(g=>g.some(w=>norm(q).includes(norm(w)))).map(g=>g[0])}
 const cache=new WeakMap()
@@ -132,12 +135,14 @@ function hitAt(d,i,term,offset,score,exact=false){
  const chunk=locateChunk(byPageFor(d)[i],pos)
  const relevance=exact?'精确匹配':score>=44?'高度相关':score>=8?'相关':score>1?'弱相关':'章节匹配'
  if(index.contents&&score>1)score=Math.max(2,score*.08)
- return {d,p,i,score,term,pos,chunk,relevance,exact,excerpt:raw.slice(Math.max(0,pos-38),pos+Math.max(118,term.length))}
+ const method=exact?(/[=∇∂ωψλħ\\]/i.test(term)?'公式精确':'原文精确'):score===1?'章节':'关键词与术语'
+ return {d,p,i,score,term,pos,chunk,relevance,exact,method,excerpt:raw.slice(Math.max(0,pos-38),pos+Math.max(118,term.length))}
 }
-export function retrieve(docs,q,{allChunks=false}={}){
+export function retrieve(docs,q,{allChunks=false,hybrid=true}={}){
  const query=norm(q.trim())
  if(!query)return []
  const terms=termsFor(q.trim())
+ const embedding=hybrid?graph.encode(q):null
  const hits=[]
  for(const d of docs){
   const meta=norm(d.name+' '+d.type+' '+(courses[d.course]?.chapters[d.chapter]||''))
@@ -171,10 +176,29 @@ export function retrieve(docs,q,{allChunks=false}={}){
      at=value.indexOf(k,next)
     }
    }
+   if(embedding?.terms.size){
+    for(const chunk of sections[i]){
+     const match=graph.score(embedding,chunk)
+     if(!match)continue
+     let item=scores.get(chunk)
+     if(!item){
+      const at=norm(chunk.excerpt).indexOf(norm(match.term))
+      if(at<0)continue
+      const rawAt=chunk.offset+normalized(chunk.excerpt).positions[at]
+      const offset=rawPositions.indexOf(rawAt)-start
+      if(offset<0||!value.startsWith(norm(match.term),offset))continue
+      item={score:0,best:0,offset,term:match.term}
+      scores.set(chunk,item)
+     }
+     item.cosine=match.cosine
+    }
+   }
    for(const item of scores.values()){
     const exact=item.best===120
     const score=(exact?120:0)+Math.min(110,item.score-(exact?120:0))+(p.corrected?2:0)
-    record(hitAt(d,i,item.term,item.offset,score,exact))
+    const hit=hitAt(d,i,item.term,item.offset,score+Math.round((item.cosine||0)*45),exact)
+    if(item.cosine&&!exact)hit.method=item.score?'术语 + 本地概念向量':'本地概念向量'
+    record(hit)
    }
    if(!scores.size&&query.length>1&&(meta.includes(query)||norm(sections[i][0]?.chapter||'').includes(query)))record(hitAt(d,i,'',0,1))
    if(!i||query.length<2||query.length>160||!value)return
@@ -183,8 +207,8 @@ export function retrieve(docs,q,{allChunks=false}={}){
    const at=(tail+value.slice(0,query.length-1)).indexOf(query)
    if(at<0)return
    const split=tail.length-at
-   record({...hitAt(d,i-1,query.slice(0,split),prev.value.length-split,180,true),adjacent:i})
-   record({...hitAt(d,i,query.slice(split),0,180,true),adjacent:i-1})
+   record({...hitAt(d,i-1,query.slice(0,split),prev.value.length-split,180,true),adjacent:i,method:'跨页精确'})
+   record({...hitAt(d,i,query.slice(split),0,180,true),adjacent:i-1,method:'跨页精确'})
   })
   hits.push(...results.values())
  }

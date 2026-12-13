@@ -1,21 +1,81 @@
-﻿import React from 'react'
+import React,{useMemo} from 'react'
 import MarkdownIt from 'markdown-it'
-import texmath from 'markdown-it-texmath'
 import katex from 'katex'
-const md=new MarkdownIt({breaks:true}).disable('image').use(texmath,{engine:katex,delimiters:'dollars',katexOptions:{trust:false,maxSize:20}})
-export function Rich({children}){
+
+const md=new MarkdownIt({breaks:true}).disable('image')
+const escape=md.utils.escapeHtml
+const delimiters=[['$$','$$'],['\\[','\\]'],['\\(','\\)'],['$','$']]
+function match(source,start){
+ const pair=delimiters.find(([open])=>source.startsWith(open,start))
+ if(!pair)return null
+ const [open,close]=pair
+ let end=start+open.length
+ while(end<source.length){
+  if(source.startsWith(close,end)&&!(close==='$'&&source[end+1]==='$')){
+   const body=source.slice(start+open.length,end)
+   return body.trim()?{body,end:end+close.length,display:open==='$$'||open==='\\['}:null
+  }
+  if(open==='$'&&source[end]==='\n')return null
+  end+=source[end]==='\\'?2:1
+ }
+ return null
+}
+function math(token){
+ const {body,display}=token
+ const tag=display?'div':'span'
+ let content
+ try{content=katex.renderToString(body,{displayMode:display,trust:false,maxExpand:500,maxSize:20,strict:'ignore'})}
+ catch{content='<code class="formulaFallback">'+escape(body)+'</code>'}
+ return '<'+tag+' class="formula '+(display?'formulaBlock':'formulaInline')+'" data-source="'+escape(body)+'">'+
+  content+'<button type="button" data-copy title="复制公式">复制</button></'+tag+'>'
+}
+md.inline.ruler.before('escape','formula',(state,silent)=>{
+ const m=match(state.src,state.pos)
+ if(!m||m.end>state.posMax){
+  const open=delimiters.find(([delimiter])=>state.src.startsWith(delimiter,state.pos))?.[0]
+  if(!open)return false
+  if(!silent)state.pending+=open
+  state.pos+=open.length
+  return true
+ }
+ if(!silent)state.push('formula','',0).meta=m
+ state.pos=m.end
+ return true
+})
+md.block.ruler.before('paragraph','formula_block',(state,start,end,silent)=>{
+ const offset=state.bMarks[start]+state.tShift[start]
+ const m=match(state.src.slice(0,state.eMarks[end-1]),offset)
+ if(!m?.display)return false
+ let line=start
+ while(line<end&&state.eMarks[line]<m.end)line++
+ if(line>=end||state.src.slice(m.end,state.eMarks[line]).trim())return false
+ if(silent)return true
+ state.line=line+1
+ state.push('formula','',0).meta=m
+ return true
+},{alt:['paragraph','reference','blockquote','list']})
+md.renderer.rules.formula=(tokens,index)=>math(tokens[index].meta)
+
+export const renderRich=text=>md.render(String(text??'')).replace(/<pre>/g,'<pre><button type="button" data-copy>复制</button>')
+export function formulas(text){
+ const found=[]
+ for(const block of md.parse(String(text??''),{})){
+  for(const token of block.children||[block])if(token.type==='formula'&&!found.includes(token.meta.body))found.push(token.meta.body)
+ }
+ return found
+}
+export function Rich({children,streaming=false,compact=false}){
+ // Render settled Markdown once. During streaming the original text stays stable.
+ const html=useMemo(()=>streaming?'':compact?md.renderInline(String(children)).replace(/<button[^>]*>复制<\/button>/g,''):renderRich(children),[children,streaming,compact])
  async function copy(e){
-  const button=e.target.closest('button')
-  if(!button) return
-  const value=button.parentElement.querySelector('annotation,code')?.textContent
-  if(!value)return
-  try {await navigator.clipboard.writeText(value);button.textContent='已复制'}
-  catch {button.textContent='复制失败'}
+  const button=e.target.closest('[data-copy]')
+  if(!button)return
+  const value=button.parentElement.dataset.source??button.parentElement.querySelector('code')?.textContent
+  if(value==null)return
+  try{await navigator.clipboard.writeText(value);button.textContent='已复制'}
+  catch{button.textContent='复制失败'}
   setTimeout(()=>button.textContent='复制',1300)
  }
- const html=md.render(children)
- .replace(/<pre>/g,'<pre><button>复制</button>')
- .replace(/<eqn>/g,'<eqn><button>复制</button>')
- .replace(/<eq>/g,'<eq><button>复制</button>')
- return <div className="rich" onClick={copy} dangerouslySetInnerHTML={{__html:html}}/>
+ if(compact)return <span dangerouslySetInnerHTML={{__html:html}}/>
+ return streaming?<div className="rich rawStream">{children}</div>:<div className="rich" onClick={copy} dangerouslySetInnerHTML={{__html:html}}/>
 }

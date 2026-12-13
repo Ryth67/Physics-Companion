@@ -251,3 +251,46 @@ main:has(>.reader) .rail{display:none}
 .pageEditor button{color:var(--blue)}
 
 .chosenText{max-height:16vh;overflow:auto;white-space:pre-wrap;font-size:13px;color:var(--muted)}
+
+.backups fieldset{min-width:0;border:none;padding:0}
+.backups .upload{display:inline-flex;margin:0;cursor:pointer}
+.backups .exportZip,.backups .commitRestore{background:var(--blue);color:var(--bg)}
+.backups .restorePlan{padding:12px;background:var(--side);border-radius:10px}
+.backups button{font-size:13px}
+
+.app header{flex:none;height:56px;background:var(--bg)}
+.workspace.home{justify-content:center;align-items:center;padding:0 16px 8vh;overflow:auto}
+.workspace.home footer.inner{width:min(700px,100%);margin:0;padding:16px 0}
+.welcome{text-align:center;margin-bottom:30px}
+.welcome svg{width:42px;height:42px;color:var(--blue)}
+.welcome h1{font-size:clamp(28px,5vw,42px);letter-spacing:-.045em;margin:10px 0 0}
+.welcome p{color:var(--muted);margin:6px 0}
+.workspace.home textarea{min-height:62px}
+.workspace .composer{background:var(--bg)}
+.connection{display:block;margin:8px 0 0;text-align:center;color:var(--muted)}
+.turnActions,.suggestions{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.turnActions button,.suggestions button{font-size:12px}
+.suggestions button{border:1px solid var(--line)}
+.rawStream{white-space:pre-wrap;overflow-wrap:anywhere}
+.formula{position:relative;max-width:100%}
+.formulaBlock{display:block;overflow-x:auto;padding:4px 0;text-align:center}
+.formulaBlock .katex-display{overflow:visible;width:max-content;min-width:100%;padding-inline:12px}
+.formulaFallback{white-space:pre-wrap;overflow-wrap:anywhere}
+.formulaInline{display:inline-block;vertical-align:baseline;overflow-x:auto;overflow-y:hidden}
+.formula [data-copy]{font-size:11px;display:inline-flex;margin-inline:4px;color:var(--muted)}
+.formulaBlock [data-copy]{position:sticky;left:0;display:block;margin:0 0 0 auto}
+.app main>.reader{position:absolute;right:0;top:0;height:100%;z-index:7;width:min(760px,100%);box-shadow:-12px 0 36px #1113}
+.workspace footer{max-height:55vh;overflow:auto}
+.rail.reveal{display:flex}
+.rail .formula [data-copy]{display:none}
+@media(max-width:750px){.workspace.home{padding-bottom:4vh}.workspace .actions{flex-wrap:wrap}.welcome{margin-bottom:18px}}
+
+.rail details summary .rich{display:inline-block;max-width:calc(100% - 22px);vertical-align:middle}
+.rail details .formulaBlock .katex-display{padding-inline:0}
+
+.rich .formulaInline{display:inline;white-space:normal;vertical-align:baseline}
+.rich .formulaInline .katex{display:inline-block;max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;vertical-align:baseline;padding-block:1px}
+.rich .formulaInline [data-copy]{opacity:0;pointer-events:none;right:0;top:auto;bottom:100%;white-space:nowrap}
+.rich .formulaInline:hover [data-copy],.rich .formulaInline:focus-within [data-copy]{opacity:1;pointer-events:auto}
+.rich .formulaBlock [data-copy]{position:sticky;top:auto;right:auto;z-index:0}
+.suggestions .formulaInline{display:inline;overflow:visible}

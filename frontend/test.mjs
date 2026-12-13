@@ -10,6 +10,24 @@ import {DOMMatrix,Path2D,ImageData,createCanvas} from '@napi-rs/canvas'
 Object.assign(globalThis,{DOMMatrix,Path2D,ImageData})
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'})
 try {
+ const {renderRich}=await vite.ssrLoadModule('/src/Rich.jsx')
+ const math=String.raw`行内 $F=-kx$ 和 \( \vec{E}=\nabla\phi \)。
+\[
+\begin{aligned}
+a&=\frac{dv}{dt}\\
+v&=\int a\,dt
+\end{aligned}\tag{3}
+\]
+$$\begin{cases} x^2 & x>0 \\0 & x\le 0 \end{cases}$$
+$$\begin{matrix}\alpha&\beta\\1&2\end{matrix}$$`
+ const rendered=renderRich(math)
+ assert.equal((rendered.match(/katex-html/g)||[]).length,5)
+ assert.match(rendered,/\\vec/)
+ assert.match(rendered,/\(3\)/)
+ assert.match(renderRich('~~~tex\n$$x$$\n~~~'),/language-tex/)
+ assert.doesNotMatch(renderRich('~~~tex\n$$x$$\n~~~'),/katex-html/)
+ assert.doesNotMatch(renderRich('\\( \\frac{a}'),/katex-html/)
+ assert.match(renderRich('$\\unknowncommand$'),/formulaFallback/)
  const {sourceFor,localAnswer,resolveCitations,currentSource}=await vite.ssrLoadModule('/src/tutor.js')
  const {sampleDoc}=await vite.ssrLoadModule('/src/data.js')
  const hit=sourceFor([sampleDoc],{},'弹簧振子的振动周期怎么求？')
@@ -22,8 +40,9 @@ try {
  for(const width of [1440,390]){
   globalThis.innerWidth=width
   const html=renderToStaticMarkup(createElement(App))
-  for(const item of ['简谐振动','Standard','katex-html','弹簧向右拉伸','第 2 页']) assert.ok(html.includes(item),item)
-  assert.ok(html.includes('leftRail')&&!html.includes('class="reader"'))
+  assert.ok(html.includes('今天想弄懂哪个物理问题'))
+  assert.equal((html.match(/<textarea/g)||[]).length,1)
+  assert.ok(!html.includes('leftRail')&&!html.includes('aria-label="当前课程"'))
   console.log(width,'render passed')
  }
  const {window}=new JSDOM('<div id="root"></div>',{url:'http://localhost/',pretendToBeVisual:true})
@@ -121,9 +140,17 @@ try {
  const click=async s=>act(async()=>{const b=el(s);assert.ok(b,s);b.click()})
  const change=async (s,v)=>act(async()=>{const node=el(s);Object.getOwnPropertyDescriptor(Object.getPrototypeOf(node),'value').set.call(node,v);node.dispatchEvent(new window.Event(node.tagName==='SELECT'?'change':'input',{bubbles:true}))})
  await act(async()=>root.render(createElement(App)))
- assert.equal(el('[aria-pressed=true]').textContent,'Standard')
- assert.equal(new URL(el('.workspace .link').href).searchParams.get('p'),'2')
- assert.ok(el('.rail .source'))
+ assert.ok(el('.welcome'))
+ await click('[title=用户设置]')
+ assert.equal(el('input[type=checkbox]').checked,true)
+ await click('input[type=checkbox]')
+ await click('.brand')
+ await change('textarea','为什么简谐振动中，加速度总是与位移方向相反？')
+ await click('.send')
+ assert.equal(el('.welcome'),null)
+ await click('[title=学习辅助]')
+ assert.ok(el('.rail'))
+ await click('.rail button')
  await change('textarea','草稿')
  await click('.revise')
  await change('[aria-label=修改要求]','仅给前置知识')
@@ -151,8 +178,8 @@ try {
  assert.equal(el('textarea').value,'草稿')
  let copied
  Object.defineProperty(navigator,'clipboard',{value:{writeText:async v=>{copied=v}}})
- await click('.workspace eqn button')
- assert.ok(copied.includes('ma='))
+ await click('.workspace .formula button')
+ assert.ok(copied.length>0)
  await change('textarea','~~~js\nconst a = 1\n~~~')
  await click('.send')
  await click('.bubble pre button')
@@ -166,16 +193,7 @@ try {
  await click('.deep')
  assert.match(el('article').textContent,/deepseek-reasoner/)
  assert.equal(el('[aria-pressed=true]').textContent,'Expert')
- await change('[aria-label=当前课程]','1')
- assert.ok(!el('article').textContent.includes('deepseek-reasoner'))
- await change('[aria-label=当前章节]','3')
- await change('textarea','下册草稿')
- await change('[aria-label=当前课程]','0')
- await change('[aria-label=当前课程]','1')
- assert.equal(el('[aria-label=当前章节]').value,'3')
- assert.equal(el('textarea').value,'下册草稿')
- await change('[aria-label=当前课程]','0')
- assert.match(el('article').textContent,/deepseek-reasoner/)
+ assert.equal(el('[aria-label=当前课程]'),null)
  const landing=el('.libraryLink')
  assert.equal(landing.target,'_blank')
  assert.equal(location.pathname,'/')
@@ -275,6 +293,9 @@ try {
  await act(async()=>linked.render(createElement(App)))
  assert.match(el('.composer').textContent,/第 3 页/)
  assert.equal(el('[aria-label=回答模式]'),null)
+ await click('[title=用户设置]')
+ await click('input[type=checkbox]')
+ await click('.brand')
  await change('textarea','如何求周期？')
  await click('.send')
  assert.match(el('.workspace article').textContent,/第 3 页/)
@@ -287,6 +308,7 @@ try {
  const originalFetch=globalThis.fetch
  const calls=[]
  globalThis.fetch=async (url,options)=>{
+  if(url==='/api/status')return Response.json({configured:true})
   assert.equal(url,'/api/tutor')
   const data=JSON.parse(options.body)
   calls.push(data)
@@ -318,6 +340,23 @@ try {
  await click('.deep')
  assert.equal(calls[2].model,'deepseek-reasoner')
  assert.deepEqual(calls[2].history.map(turn=>turn.content),['改写提问','在线测试回答'])
+ globalThis.fetch=async (url, options)=>{
+  if(url==='/api/status')return Response.json({configured:true})
+  if(!options.signal)throw Error('missing AbortSignal')
+  return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true}))
+ }
+ await change('textarea','停止测试')
+ await click('.send')
+ const stop=[...document.querySelectorAll('.composer button')].find(b=>b.textContent==='停止生成')
+ await act(async()=>stop.click())
+ assert.equal(el('.composer [role=alert]').textContent,'已停止生成')
+ assert.equal(el('textarea').value,'停止测试')
+ assert.doesNotMatch(el('.workspace article').textContent,/停止测试/)
+ globalThis.fetch=async()=>{throw Error('network down')}
+ await click('.send')
+ assert.match(el('.composer [role=alert]').textContent,/无法连接本地 AI/)
+ assert.doesNotMatch(el('.workspace article').textContent,/停止测试/)
+ assert.ok(Object.values(JSON.parse(window.localStorage.getItem('pc-conversations'))).some(c=>c.messages.some(m=>m.content==='在线测试回答')))
  globalThis.fetch=originalFetch
  await act(async()=>linked.unmount())
  console.log('linked tutor, prompt preview and opt-in model requests passed')

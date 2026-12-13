@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {createServer} from 'vite'
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'})
 try{
- const {batchTask}=await vite.ssrLoadModule('/src/batch.js')
+ const {batchTask,recoverable}=await vite.ssrLoadModule('/src/batch.js')
  const pages=[
   {status:'blank',raw:''},
   {status:'text',raw:'x=1'},
@@ -47,5 +47,16 @@ try{
  assert.equal(partial.cancelled,true)
  assert.equal(closed,3)
  assert.equal(pages[4].raw,'乱码')
+ const source={id:'test',revision:'v1',pages}
+ const saved={schema:1,id:'test',revision:'v1',total:pages.length,status:'Processing',done:[{i:4,text:'第一段'}],pending:[4,5,5,2,3],failures:[]}
+ assert.ok(recoverable(saved,source))
+ assert.ok(!recoverable(saved,{...source,revision:'edited'}))
+ const seen=[]
+ const resumed=await batchTask(source,()=>{},null,open,async(_,i)=>{seen.push(i);return '第二段'},{saved}).run()
+ assert.deepEqual(seen,[5])
+ assert.equal(resumed.pages[4].text,'第一段')
+ assert.equal(resumed.pages[2].corrected,true)
+ assert.equal(resumed.completed,2)
+ console.log('Checkpoint deduplication, revision rejection and correction protection passed')
  console.log('Batch OCR: 125 pages, serial execution, skip, pause/resume, retry, cancel and original preservation passed')
 }finally{await vite.close()}

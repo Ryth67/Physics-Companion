@@ -161,7 +161,27 @@ export async function recognizeImage(source,index,signal){
   try{await task.promise}
   finally{signal.removeEventListener('abort',abort);page.cleanup()}
   signal.throwIfAborted()
-  const pixels=ctx.getImageData(0,0,width,height).data
+  return recognizeCanvas(canvas,signal)
+}
+
+export async function recognizeAttachment(file){
+ if(location.protocol==='file:')throw Error('图片文字识别需要通过 start-ai.cmd 启动本地服务')
+ if(file.size>20*1024*1024)throw Error('图片超过 20 MiB')
+ const bitmap=await createImageBitmap(file)
+ const canvas=document.createElement('canvas')
+ try{
+  const scale=Math.min(1,2400/Math.max(bitmap.width,bitmap.height))
+  canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale))
+  const ctx=canvas.getContext('2d')
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height)
+  ctx.drawImage(bitmap,0,0,canvas.width,canvas.height)
+  return await recognizeCanvas(canvas,AbortSignal.timeout(30000))
+ }finally{bitmap.close()}
+}
+
+async function recognizeCanvas(canvas,signal){
+  const {width,height}=canvas
+  const pixels=canvas.getContext('2d').getImageData(0,0,width,height).data
   const body=new Uint8Array(width*height)
   for(let i=0,j=0;i<body.length;i++,j+=4)body[i]=(pixels[j]*77+pixels[j+1]*150+pixels[j+2]*29)>>8
   canvas.width=canvas.height=0
