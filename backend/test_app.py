@@ -20,6 +20,19 @@ class TutorTests(unittest.TestCase):
         recognize.assert_awaited_once_with(b"test", 2, 2)
 
     @patch("backend.app.complete", new_callable=AsyncMock)
+    def test_document_classification(self, call):
+        job = {"title": "notes.pdf", "headings": [], "excerpts": ["傅里叶变换和光学衍射"]}
+        self.assertEqual(self.client.post("/api/classify", json=job).status_code, 403)
+        call.assert_not_awaited()
+        call.return_value = '{"primary":"光学","fields":["数学物理方法"],"confidence":"medium"}'
+        result = self.client.post("/api/classify", headers=self.headers, json=job)
+        self.assertEqual(result.json(), {"primary": "光学", "fields": ["数学物理方法"], "confidence": "medium"})
+        call.return_value = '{"primary":"伪造领域","fields":[],"confidence":"high"}'
+        self.assertEqual(self.client.post("/api/classify", headers=self.headers, json=job).status_code, 502)
+        job["excerpts"] = ["x" * 421]
+        self.assertEqual(self.client.post("/api/classify", headers=self.headers, json=job).status_code, 422)
+
+    @patch("backend.app.complete", new_callable=AsyncMock)
     def test_extended_context(self, call):
         fragments = [dict(docId="private-id", revision="v", page=n, offset=0, fragmentId=str(n),
                           excerpt="动量守恒"+"学"*546, origin="校对文本") for n in range(1,9)]

@@ -1,3 +1,4 @@
+import {classify,fields,refineClassification,chapterAt} from './classification'
 import {clearUsage,readUsage,sorted,useEvent,savedSort,saveSort} from './usage'
 import {ConfirmRemoval,SortMenu} from './Manage'
 import {invalidateTasks,withOcrLock} from './batch.js'
@@ -8,7 +9,7 @@ import React,{useState,useEffect} from 'react'
 import {get,update,values} from 'idb-keyval'
 import {ArrowLeft,Upload,Search,Settings,Info,ChevronDown,X} from 'lucide-react'
 import {courses,sampleDoc,types} from './data'
-import {correctedPage,recognizePage,indexFile,locate,summary,pageInfo,labels} from './documents'
+import {correctedPage,recognizePage,recognizeImage,pdf,indexFile,locate,summary,pageInfo,labels} from './documents'
 import {readLink,params,retrieve,documentVersion} from './search'
 import Reader from './Reader'
 import {Rich} from './Rich'
@@ -23,7 +24,7 @@ export function useDocuments(){
   const refresh=event=>{
    if(!db||event&&event.key!=='pc-docs')return
    values(db).then(items=>{
-    if(live)D(old=>[sampleDoc,...items.map(item=>old.find(d=>d.id===item.id&&d.revision===item.revision)||item),...old.filter(d=>d.temporary&&!items.some(item=>item.id===d.id))])
+    if(live)D(old=>[sampleDoc,...items.map(item=>old.find(d=>d.id===item.id&&d.revision===item.revision&&d.classificationUpdated===item.classificationUpdated)||item),...old.filter(d=>d.temporary&&!items.some(item=>item.id===d.id))])
    }).catch(()=>U('本地缓存不可用，仅在本次会话保留')).finally(()=>{if(live)Ready(true)})
   }
   refresh()
@@ -32,18 +33,19 @@ export function useDocuments(){
   return ()=>{live=false;window.removeEventListener('storage',refresh)}
  },[db,generation])
  function notify(){try{window.localStorage.setItem('pc-docs',String(Date.now()))}catch{}}
- async function add(file,course,chapter,type,reindex=false){
+ async function add(file,course=0,chapter=0,type=types[0],reindex=false,online=false){
   B(true);U('正在提取正文…')
   try{
    if(!/\.(pdf|docx|md|markdown|txt)$/i.test(file.name))throw Error('请选择 PDF、DOCX、TXT 或 Markdown')
    const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer())
    const id=[course,chapter,type,...new Uint8Array(hash)].join('-')
-   let doc=docs.find(d=>d.id===id)
+   const suffix='-'+[...new Uint8Array(hash)].join('-')
+   let doc=docs.find(d=>d.id===id)||(!reindex?docs.find(d=>!d.src&&d.id.endsWith(suffix)):null)
    if(!doc&&db)doc=await get(id,db).catch(()=>null)
-   if(doc&&!reindex){D(old=>[...old.filter(d=>d.id!==id),doc]);U('已复用本地索引');return doc}
+   if(doc&&!reindex){D(old=>[...old.filter(d=>d.id!==doc.id),doc]);U('已复用本地索引');return doc}
    const existing=doc
    doc={id,file,course,chapter,type,name:file.name,createdAt:Date.now(),revision:crypto.randomUUID()}
-   doc.pages=await indexFile(doc,(n,total)=>U("正在解析 "+n+" / "+total+" 页"))
+   doc.pages=await indexFile(doc,(n,total)=>U("正在解析 "+n+" / "+total+" 页"),structure=>Object.assign(doc,structure))
    if(existing&&doc.pages.every(p=>p.status==='failed')){
     U('重新分析失败，已保留原有索引。'+summary(doc.pages))
     return
@@ -52,8 +54,33 @@ export function useDocuments(){
     const pages=doc.pages.map((page,i)=>existing.pages[i]?.corrected||existing.pages[i]?.ocr?existing.pages[i]:page)
     return await publishPages(existing,pages,'已重新分析')
    }
+   const targets=doc.pages.flatMap((p,i)=>p.ocrCandidate?[i]:[])
+   if(targets.length&&globalThis.location?.protocol!=='file:'){
+    let source
+    try{
+     source=await pdf(doc)
+     let consecutiveFailures=0
+     for(const i of targets.slice(0,6)){
+      U('正在识别扫描页 '+(i+1))
+      try{
+       const text=await recognizeImage(source,i,AbortSignal.timeout(30000))
+       doc.pages[i]={...correctedPage(doc.pages[i],text),ocr:true,corrected:false,quality:'OCR 待校对'}
+       consecutiveFailures=0
+      }catch{if(++consecutiveFailures>=2)break}
+     }
+    }catch{}finally{await source?.destroy().catch(()=>{})}
+   }
+   U('正在自动分类…')
+   doc.classification=classify(doc)
+   let review=''
+   if(online){
+    try{doc.classification=await refineClassification(doc,doc.classification)}
+    catch(error){review=' · '+error.message}
+   }
+   doc.classificationUpdated=crypto.randomUUID()
    D(old=>[...old.filter(d=>d.id!==id),doc])
-   U(/\.pdf$/i.test(doc.name)?summary(doc.pages):'已建立本地索引')
+   U('分类 · '+doc.classification.primary+(doc.classification.status==='pending'?' · 待确认':'')+review+(/\.pdf$/i.test(doc.name)?' · '+summary(doc.pages):'')+
+    (doc.classification.ocrRemaining?' · 仍有 '+doc.classification.ocrRemaining+' 页可批量 OCR':''))
    try{
     if(!db)throw Error()
     let duplicate
@@ -118,10 +145,14 @@ export function useDocuments(){
  }
  async function publishPages(doc,pages,message){
   const next={...doc,pages,revision:crypto.randomUUID()}
+  if(doc.classification?.method==='local'&&['auto','pending'].includes(doc.classification.status)){
+   next.classification=classify(next)
+   next.classificationUpdated=crypto.randomUUID()
+  }
   if(db&&!doc.temporary){
    await protect(message+'前')
    await update(doc.id,current=>{
-    if(!current||documentVersion(current)!==documentVersion(doc))throw Error('讲义已变更，请重新打开')
+    if(!current||documentVersion(current)!==documentVersion(doc)||current.classificationUpdated!==doc.classificationUpdated)throw Error('讲义已变更，请重新打开')
     return next
    },db)
    notify()
@@ -130,7 +161,21 @@ export function useDocuments(){
   U(message+' · '+summary(pages)+(doc.temporary?' · 仅本次会话':''))
   return next
  }
- return {docs,ready,add,remove,status,busy,correct,publishPages,refresh:()=>reload(n=>n+1)}
+ async function updateClassification(doc,classification){
+  const updated=crypto.randomUUID()
+  const next={...doc,classification,classificationUpdated:updated}
+  if(db&&!doc.temporary){
+   await update(doc.id,current=>{
+    if(!current||current.revision!==doc.revision||current.classificationUpdated!==doc.classificationUpdated)
+     throw Error('讲义已变动，请重新打开后编辑')
+    return {...current,classification,classificationUpdated:updated}
+   },db)
+   notify()
+  }
+  D(old=>old.map(item=>item.id===doc.id?next:item))
+  U('已保存讲义分类')
+ }
+ return {docs,ready,add,remove,updateClassification,status,busy,correct,publishPages,refresh:()=>reload(n=>n+1)}
 }
 export function UploadField({submit,busy}){
  return <label className="upload" title="导入 PDF、DOCX、TXT 或 Markdown"><Upload/>选择文件<input type="file" hidden disabled={busy} accept=".pdf,.docx,.md,.markdown,.txt" onChange={e=>{const f=e.target.files[0];if(f)submit(f);e.target.value=''}}/></label>
@@ -162,17 +207,51 @@ function PageEditor({doc,index,save,cancel}){
  </div>
 }
 
+function ClassificationCard({doc,save}){
+ const info=doc.classification
+ const [editing,Edit]=useState(false),[busy,Busy]=useState(false),[error,ErrorText]=useState('')
+ const [primary,Primary]=useState(info?.primary??'其他'),[chapter,Chapter]=useState(info?.chapter??'')
+ const [related,Related]=useState(info?.fields??[])
+ async function apply(value){
+  Busy(true);ErrorText('')
+  try{await save(doc,value);Edit(false)}catch(error){ErrorText(error.message)}finally{Busy(false)}
+ }
+ const base=info??classify(doc)
+ return <section aria-label="讲义分类">
+  <strong>{doc.name}</strong>
+  {info?<><p>主要课程 · {info.primary} · {{high:'高',medium:'中',low:'低'}[info.confidence]}置信度{info.status==='pending'?' · 待确认':''}</p>
+   <p>相关领域 · {info.fields.filter(f=>f!==info.primary).join('、')||'暂无'}</p>
+   <p>识别章节 · {info.chapter||info.headings.map(h=>h.title).slice(0,8).join('、')||'暂无'}</p>
+   {!!info.terms.length&&<p>专业术语 · {info.terms.slice(0,10).join('、')}</p>}
+   {!!info.ocrRemaining&&<p className="note">初次导入仍有未完成 OCR 的页面，可运行批量 OCR 后重新分类。</p>}
+  </>:<p>已有分类 · {courses[doc.course].name} / {courses[doc.course].chapters[doc.chapter]}</p>}
+  {!editing&&<div className="row wrap">
+   {info&&info.status!=='confirmed'&&info.status!=='manual'&&<button disabled={busy} onClick={()=>apply({...info,status:'confirmed'})}>确认</button>}
+   <button disabled={busy} onClick={()=>Edit(true)}>修改分类</button>
+   <button disabled={busy||info?.status==='manual'||info?.status==='confirmed'} onClick={()=>apply(classify(doc))}>重新分类</button>
+  </div>}
+  {editing&&<div>
+   <label>主要课程<select value={primary} onChange={e=>Primary(e.target.value)}>{fields.map(f=><option key={f}>{f}</option>)}</select></label>
+   <label>章节<input value={chapter} maxLength={120} onChange={e=>Chapter(e.target.value)}/></label>
+   <fieldset><legend>相关领域</legend>{fields.filter(f=>f!==primary&&f!=='其他').map(f=><label key={f}><input type="checkbox"
+    checked={related.includes(f)} onChange={e=>Related(old=>e.target.checked?[...old,f]:old.filter(item=>item!==f))}/>{f}</label>)}</fieldset>
+   <div className="row"><button disabled={busy} onClick={()=>apply({...base,primary,fields:[...new Set([primary,...related])].filter(f=>f!=='其他'),
+    chapter:chapter.trim(),status:'manual',method:'manual'})}>保存分类</button><button onClick={()=>Edit(false)}>取消</button></div>
+  </div>}
+  {error&&<p role="alert">{error}</p>}
+ </section>
+}
+
 export function Library({go,store,course,chapter}){
  const {docs,add,remove,status}=store
- const [query,Q]=useState(''),[filter,F]=useState(''),[type,T]=useState(''),[kind,K]=useState(types[0])
- const [target,H]=useState([course,chapter]),[confirm,C]=useState(null)
+ const [query,Q]=useState(''),[filter,F]=useState(''),[type,T]=useState('')
+ const [online,Online]=useState(false),[confirm,C]=useState(null)
  const [selected,Select]=useState([]),[sort,Sort]=useState(()=>savedSort('documents'))
  const [panel,L]=useState(''),[dismiss,D]=useState('')
  const [sel,A]=useState(()=>({id:params().doc||'sample',i:Math.max(0,Number(params().p||2)-1),term:params().term||'',pos:Number(params().at)||0,len:Number(params().len)||0,revision:params().revision}))
  const [editing,Edit]=useState(null)
  const [page,P]=useState(sel.i)
- const [c,h]=target
- const visible=docs.filter(d=>(!filter||+filter===d.course)&&(!type||d.type===type))
+ const visible=docs.filter(d=>(!filter||(filter.startsWith('domain:')?(d.classification?.primary===filter.slice(7)||d.classification?.fields.includes(filter.slice(7))):+filter===d.course))&&(!type||d.type===type))
  const results=React.useMemo(()=>retrieve(visible,query,{allChunks:true}),[docs,filter,type,query])
  const doc=docs.find(d=>d.id===sel.id)
  const stale=sel.revision&&doc&&sel.revision!==documentVersion(doc)
@@ -199,7 +278,6 @@ export function Library({go,store,course,chapter}){
  function choose(d,i=0,term='',pos=0){
   if(term)useEvent('documents',d.id,'search',d.createdAt||d.file?.lastModified)
   P(i);A({id:d.id,i,term,pos,serial:Date.now()});C(null);L('')
-  H([d.course,d.chapter])
   window.history.replaceState(window.history.state,'',readLink(d,i,term,pos))
  }
  function toolbar(controls){
@@ -234,21 +312,24 @@ export function Library({go,store,course,chapter}){
       onChange={e=>Select(old=>e.target.checked?[...old,d.id]:old.filter(id=>id!==d.id))}/>}
      <button className={d===doc?'selected':''} onClick={()=>choose(d)}>{d.name}</button>
     </div>
-    <div className="note">{courses[d.course].name} · {d.type} · {/\.pdf$/i.test(d.name)?summary(d.pages):d.pages.length+' 段'}</div>
+    <div className="note">{d.classification?.primary||courses[d.course].name} · {d.type} · {/\.pdf$/i.test(d.name)?summary(d.pages):d.pages.length+' 段'}</div>
     {!d.src&&<div className="row">
      {d===doc&&<button disabled={busy} onClick={async()=>{D('');const next=await
       add(d.file,d.course,d.chapter,d.type,true);if(next)choose(next,Math.min(page,next.pages.length-1))}}>重新分析</button>}
+     {d===doc&&<button disabled={busy} onClick={()=>L('classification')}>查看分类</button>}
      <button disabled={busy} aria-label={'删除 '+d.name} onClick={()=>C([d])}>删除</button>
     </div>}
    </div>)}
    </div>}
-   {panel==='upload'&&<div className="row wrap importBar"><select aria-label="导入至章节" value={c+'-'+h} onChange={e=>H(e.target.value.split('-').map(Number))}>{courses.flatMap((v,j)=>v.chapters.map((t,k)=><option key={j+'-'+k} value={j+'-'+k}>{v.name} · {t}</option>))}</select>
- <select aria-label="新材料类型" value={kind} onChange={e=>K(e.target.value)}>{types.map(t=><option key={t}>{t}</option>)}</select>
- <UploadField busy={busy} submit={async file=>{const d=await add(file,c,h,kind);if(d){Q('');T('');F('');D('');choose(d)}}}/>
- <span className="note">PDF / TXT / DOCX / Markdown · 本地索引</span></div>}
+   {panel==='upload'&&<div className="importBar">
+    <UploadField busy={busy} submit={async file=>{const d=await add(file,undefined,undefined,undefined,false,online);if(d){Q('');T('');F('');D('');choose(d);L('classification')}}}/>
+    <p className="note">PDF / DOCX / TXT / Markdown · 自动分析并保存</p>
+    {globalThis.location?.protocol!=='file:'&&<label><input type="checkbox" checked={online} disabled={busy} onChange={e=>Online(e.target.checked)}/>允许 DeepSeek 复核分类（发送标题与选取的短摘录）</label>}
+   </div>}
+   {panel==='classification'&&doc&&!doc.src&&<ClassificationCard key={doc.id+':'+doc.classificationUpdated} doc={doc} save={store.updateClassification}/>}
    {panel==='search'&&<>
    <input autoFocus type="search" placeholder="搜索概念、问题或公式…" value={query} onChange={e=>Q(e.target.value)}/>
-   <div className="row wrap"> <select aria-label="课程筛选" value={filter} onChange={e=>F(e.target.value)}><option value="">全部课程</option>{courses.map((v,i)=><option key={i} value={i}>{v.name}</option>)}</select>
+   <div className="row wrap"> <select aria-label="课程筛选" value={filter} onChange={e=>F(e.target.value)}><option value="">全部课程</option>{courses.map((v,i)=><option key={i} value={i}>{v.name}</option>)}{fields.map(field=><option key={field} value={'domain:'+field}>{field}</option>)}</select>
  <select aria-label="类型筛选" value={type} onChange={e=>T(e.target.value)}><option value="">全部类型</option>{types.map(t=><option key={t}>{t}</option>)}</select>
 </div>
    {query&&<article className="results"><h3>检索结果 · {results.length}</h3>
@@ -263,7 +344,7 @@ export function Library({go,store,course,chapter}){
    {!doc.src&&/\.pdf$/i.test(doc.name)&&<button disabled={busy} title="校对本页" onClick={()=>{Edit({doc,index:page});L('edit')}}>识别与校对本页</button>}
    {(p.corrected||p.ocr)&&<details open><summary>{p.ocr?"OCR 待校对":"校对文本"}</summary><div style={{whiteSpace:'pre-wrap'}}>{p.text}</div></details>}
    <h3>{p.title}</h3>
-   <div className="note">{courses[doc.course].chapters[doc.chapter]} · {locate(doc,page)}</div>
+   <div className="note">{chapterAt(doc,page)||courses[doc.course].chapters[doc.chapter]} · {locate(doc,page)}</div>
    {(p.formulas||(p.formula?[p.formula]:[])).map(formula=><div key={formula}><Rich>{'$$'+formula+'$$'}</Rich><code>{formula}</code></div>)}
    {[p.meaning,p.condition,p.steps,p.exercise].map((v,i)=>v&&<p key={i}>{v}</p>)}
    <Links doc={doc} i={page} docs={docs}/>

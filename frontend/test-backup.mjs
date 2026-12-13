@@ -13,6 +13,13 @@ try{
  const doc={id,type:'讲义',course:0,chapter:0,name:'混合讲义.pdf',revision:'v4',
   file:new File([bytes],'混合讲义.pdf'),pages:[
    {text:'质量',originalRaw:'乱码',corrected:true},{raw:'波动',text:'波动',ocr:true},{text:''},{text:'F=ma',formula:'F=ma'}]}
+ const {classify}=await vite.ssrLoadModule('/src/classification.js')
+ const classification={...classify(doc),primary:'普通物理',chapter:'人工章节',method:'manual',status:'manual'}
+ const classified={...doc,classification,classificationUpdated:'classification-v1'}
+ const restored=(await inspectArchive(await archive({docs:[classified],learning:{}}))).docs[0]
+ assert.deepEqual(restored.classification,classification)
+ assert.equal(restored.revision,doc.revision)
+ assert.equal(restored.classificationUpdated,'classification-v1')
  const values=new Map()
  globalThis.window={localStorage:{getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)}}
  const now=Date.now()

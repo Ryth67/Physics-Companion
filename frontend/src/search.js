@@ -145,7 +145,7 @@ export function retrieve(docs,q,{allChunks=false,hybrid=true}={}){
  const embedding=hybrid?graph.encode(q):null
  const hits=[]
  for(const d of docs){
-  const meta=norm(d.name+' '+d.type+' '+(courses[d.course]?.chapters[d.chapter]||''))
+  const meta=norm([d.name,d.type,courses[d.course]?.chapters[d.chapter],d.classification?.primary,...(d.classification?.fields||[]),...(d.classification?.terms||[])].join(' '))
   const results=new Map()
   const sections=byPageFor(d)
   function record(hit){

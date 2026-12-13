@@ -29,7 +29,7 @@ export function Links({doc,i,docs}){
  },[])
  const p=doc.pages[i],content=[p.text,p.title,...(p.formulas||[p.formula])].join(' ')
  const relation=knowledgeLinks(content)
- const topics=[...new Set([...concepts(content),...relation.names])]
+ const topics=[...new Set([...concepts(content),...relation.names,...(doc.classification?.terms||[]).filter(term=>content.toLowerCase().includes(term.toLowerCase())).slice(0,4)])]
  const others=retrieve(docs.filter(d=>d!==doc),topics.join(' ')||p.title).slice(0,4)
  const tutor=(id='')=>url('',{doc:doc.id,p:i+1,course:doc.course,chapter:doc.chapter,revision:documentVersion(doc),id})
  return <>

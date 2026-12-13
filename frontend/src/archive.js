@@ -1,3 +1,4 @@
+import {validClassification} from './classification'
 import {validateUsage} from './usage'
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate'
 import {chunksFor} from './chunks'
@@ -45,7 +46,7 @@ export async function archive({docs,learning}){
  }
  const checksums={}
  for(const [path,bytes] of Object.entries(files))checksums[path]=await hash(bytes)
- files['manifest.json']=json({application:'Physics Companion',schema:1,version:'0.8.2',createdAt:Date.now(),count:docs.length,checksums})
+ files['manifest.json']=json({application:'Physics Companion',schema:1,version:'0.8.3',createdAt:Date.now(),count:docs.length,checksums})
  files['manifest.sha256']=json(await hash(files['manifest.json']))
  // STORE avoids compressing PDFs twice and permits a bounded restore.
  const bytes=zipSync(files,{level:0})
@@ -84,6 +85,7 @@ export async function inspectArchive(blob){
   check(bytes&&typeof doc.name==='string'&&/\.(pdf|docx|md|markdown|txt)$/i.test(doc.name)&&
    !doc.src&&!doc.temporary&&typeof doc.type==='string'&&Number.isInteger(doc.course)&&Number.isInteger(doc.chapter)&&
    courses[doc.course]?.chapters[doc.chapter]&&(!doc.revision||typeof doc.revision==='string'))
+  check(doc.classification==null||validClassification(doc.classification),'讲义分类数据无效')
   check(!ids.has(doc.id)&&doc.id===[doc.course,doc.chapter,doc.type,...await hash(bytes)].join('-'),'文档重复或原件与 ID 不符')
   ids.add(doc.id)
   check(Array.isArray(doc.pages)&&doc.pages.length&&doc.pages.every(p=>typeof p?.text==='string'&&

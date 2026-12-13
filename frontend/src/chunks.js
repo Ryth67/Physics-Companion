@@ -1,3 +1,4 @@
+import {chapterAt} from './classification'
 import {courses} from './data'
 
 export function documentVersion(doc){
@@ -36,7 +37,7 @@ export function chunksFor(d){
    if(!excerpt.trim())continue
    chunks.push({
     docId:d.id,revision,fragmentId:[d.id,revision,i+1,offset,excerpt.length].join(':'),
-    chapter,title:p.title,page:i+1,i,offset,excerpt,ordinal:chunks.length,sourceKind,
+    chapter:chapterAt(d,i)||chapter,title:p.title,page:i+1,i,offset,excerpt,ordinal:chunks.length,sourceKind,
     originalText:sourceKind==='original'?excerpt:null,
     originalPageText:p.originalRaw??raw,
     correctedText:p.corrected?excerpt:null,

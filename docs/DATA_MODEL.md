@@ -25,3 +25,7 @@
 专题结构包含 paths、steps、relations、cross_relations、insights；步骤字段为阶段、节点类型、目标、公式、解释、依据、条件及引文序号。跨路径端点用路径号和步骤号定位，模型 ID 来自共享注册表。个人步骤、关系和灵感单独记录。
 
 ZIP schema 1 包含 manifest.json、manifest.sha256、learning.json、docs/N/{original,document.json,index.json}。单包 256 MiB，SHA-256 校验完整性。默认合并保留既有同 ID 数据，完整恢复前建立保护副本。派生索引在使用时重建。密钥、目录授权、未提交 OCR 任务不进入 ZIP。任何主键、版本、ZIP 结构变更需记录迁移行为并测试旧备份。参考 [归档](../frontend/src/archive.js) 与 [恢复](../frontend/src/backup.js)。
+
+## v0.8.3 讲义自动分类
+
+现有讲义对象可附带可选的 documentTitle、outline、classification 和 classificationUpdated。classification.schema 为 1，数据含 primary、fields、headings（1 起始页码与标题）、chapter（可选人工章节）、terms、confidence、status、method 和 ocrRemaining。classificationUpdated 是分类并发检查标记。分类修改保留既有 course/chapter/type 路由字段、原文件、revision 及片段 ID。ZIP 兼容无分类字段的旧数据。

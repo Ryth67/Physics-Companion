@@ -196,11 +196,12 @@ async function recognizeCanvas(canvas,signal){
 async function classify(page,n){
  const raw=await pageText(page)
  const chars=raw.replace(/\s/g,'').length
+ const unusualScript=(raw.match(/[\u1200-\u18AF\u2800-\u28FF\uA000-\uA4CF]/g)||[]).length
  let status='text',quality='正常'
  if(!chars){
   status=await hasInk(page)?'scan':'blank'
   quality=status==='scan'?'需要文字识别':'无可见正文'
- }else if((raw.match(/[\uFFFD\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uE000-\uF8FF]/g)||[]).length/chars>0.02||/\(cid:\d+\)/i.test(raw))quality='疑似乱码'
+ }else if((raw.match(/[\uFFFD\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\uE000-\uF8FF]/g)||[]).length/chars>0.02||unusualScript>=12&&unusualScript/chars>.035||/\(cid:\d+\)/i.test(raw))quality='疑似乱码'
  else if(chars<20)quality='文字较少'
  return {raw,chars,status,quality,pageNumber:n,ocrCandidate:status==='scan'||quality==='疑似乱码'}
 }
@@ -241,10 +242,36 @@ export async function parsePages(source,onProgress){
  }
  return removeMargins(pages)
 }
-export async function indexFile(doc,onProgress){
+async function pdfStructure(source){
+ const [metadata,items]=await Promise.all([source.getMetadata().catch(()=>null),source.getOutline().catch(()=>null)])
+ const entries=[]
+ function collect(list){
+  for(const item of list||[]){
+   if(entries.length>=32)return
+   if(item.title?.trim()&&item.dest)entries.push(item)
+   collect(item.items)
+  }
+ }
+ collect(items)
+ const outline=await Promise.all(entries.map(async item=>{
+  try{
+   const destination=typeof item.dest==='string'?await source.getDestination(item.dest):item.dest
+   const ref=destination?.[0]
+   const index=Number.isInteger(ref)?ref:ref?await source.getPageIndex(ref):-1
+   if(index>=0&&index<source.numPages)return {title:item.title.trim().slice(0,120),page:index+1}
+  }catch{}
+ }))
+ return {documentTitle:metadata?.info?.Title?.trim().slice(0,160)||undefined,outline:outline.filter(Boolean)}
+}
+
+export async function indexFile(doc,onProgress,onStructure){
  if(/\.pdf$/i.test(doc.name)){
   const source=await pdf(doc)
-  try{return await parsePages(source,onProgress)}finally{await source.destroy()}
+  try{
+   const pages=await parsePages(source,onProgress)
+   if(onStructure)onStructure(await pdfStructure(source))
+   return pages
+  }finally{await source.destroy()}
  }
  const entries=paragraphs(doc.name,await doc.file.arrayBuffer())
  if(!entries.length)throw Error('没有可读内容')
