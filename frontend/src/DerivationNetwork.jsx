@@ -19,30 +19,29 @@ export default function DerivationNetwork({data,path,index,select,evidence}){
  const {nodes,edges}=relationNetwork(data)
  const selected=path+':'+index
  const adjacent=edges.filter(r=>r.from.id===selected||r.to.id===selected)
- const incoming=adjacent.filter(r=>r.to.id===selected)
+ const current=nodes.find(n=>n.id===selected)
+ function nodeLink(n){
+  return <button className="nodeLink" onClick={()=>select(n.path,n.index)}>
+   {n.step.formula&&<Rich compact>{'$'+n.step.formula+'$'}</Rich>}
+   <Rich compact>{n.step.goal}</Rich>
+  </button>
+ }
  return <div className="derivationNetwork">
-  <nav aria-label="推导节点">
-   {data.paths.map((route,i)=><div key={i} className="networkPath">
-    <strong>{route.title}</strong>
-    <div className="row wrap">{nodes.filter(node=>node.path===i).map(node=><button type="button" key={node.id}
-     aria-pressed={selected===node.id} onClick={()=>select(node.path,node.index)}>
-      {node.step.kind} · {node.step.goal}
-    </button>)}</div>
-   </div>)}
-  </nav>
-  <h4>{data.paths[path].steps[index].goal} · {incoming.length} 条入边</h4>
-  {!adjacent.length&&<p className="note">该步骤暂无有依据的关系。</p>}
+  {nodeLink(current)}
   {adjacent.map((edge,i)=>{
    const other=edge.from.id===selected?edge.to:edge.from
-   return <details key={i}>
-    <summary>{edge.from.step.goal} → {edge.kind} → {edge.to.step.goal}</summary>
-    <Rich>{edge.basis}</Rich>
-    <p className="note">成立条件 · {edge.conditions}</p>
-    <p className="note">AI 自评 · {edge.confidence}</p>
-    {evidence(edge.citations)}
-    <button onClick={()=>select(other.path,other.index)}>展开{other.step.kind} · {other.step.goal}</button>
-   </details>
+   return <div className="dependency" key={i}>
+    <small>{'第 '+(edge.from.index+1)+' 步 → '+edge.kind+' → 第 '+(edge.to.index+1)+' 步'}</small>
+    {other.path!==path&&<small>{data.paths[other.path].title}</small>}
+    {nodeLink(other)}
+    <details><summary><Rich compact>{edge.basis}</Rich></summary>
+     <Rich>{edge.conditions}</Rich>{evidence(edge.citations)}
+    </details>
+   </div>
   })}
+  <details open={!adjacent.length}><summary>路径中的公式</summary>
+   {nodes.filter(n=>n.path===path&&n.id!==selected&&n.step.formula).map(n=><React.Fragment key={n.id}>{nodeLink(n)}</React.Fragment>)}
+  </details>
  </div>
 }
 
@@ -65,7 +64,7 @@ export function PathComparison({data,path,index,select,evidence}){
     {data.paths[other].steps.map((s,i)=><option value={i} key={i}>{s.goal}</option>)}</select></label>
   </div>
   <div className="pathComparison">{comparison(path,left)}{comparison(other,right)}</div>
-  {relations.map((r,i)=><div key={i}><strong>{r.kind} · {r.confidence}</strong>
+  {relations.map((r,i)=><div key={i}><strong>{r.kind}</strong>
    <p>{r.basis}</p><p>{r.conditions}</p>{evidence(r.citations)}</div>)}
   {!relations.length&&<p className="note">这两个步骤暂无已标注的直接关系。</p>}
   <button onClick={()=>select(other,stepIndex)}>切换到比较步骤</button>

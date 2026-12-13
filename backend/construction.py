@@ -230,6 +230,8 @@ def recover_optional_fields(raw, citations, raw_citations, cite_map):
 
 PROMPT = """
 这是用户主动请求的结构化专题。answer 只写简短的研究目标或结论。
+goal 只写简短标题。operation 写必要的数学操作，多行式用 aligned 对齐，meaning 用一句话解释物理意义，避免复述公式。前提和关键假设应在首步交代，末步点明结论与适用范围。
+优先提出两到三个能启发当前推导的问题，缺乏有价值联系时留空。exploration 写短问题，connection 用一句话说明数学联系，类比不能作为证明。
 JSON 添加 construction，字段 topic、paths、recommended（从 1 起）、recommendation、insights、model、cross_relations（可选，最多 4 条）。
 paths 给出 1 至 3 条真正不同的路径（存在合理替代时优先两条），每条含 title、entry（适合的基础）、steps 和 relations。
 steps 每条含 phase（A 定义与假设、B 数学操作与中间命题、C 结论），kind（定义/假设/数学工具/中间命题/公式/推导步骤/结论/应用/理解方式），

@@ -21,7 +21,7 @@ function NetworkPage({params,history,docs,open}){
  const records=new Map(Object.values(notebooks()).map(record=>[record.id,record]))
  for(const chat of Object.values(history)){
   for(const item of chat.messages){
-   if(item.construction)records.set(item.id,{id:item.id,data:item.construction,refs:item.references})
+   if(item.construction)records.set(item.id,{id:item.id,question:item.q,data:item.construction,refs:item.references})
   }
  }
  const record=records.get(params.id)
@@ -35,10 +35,10 @@ function NetworkPage({params,history,docs,open}){
  const {data,refs}=record
  const rawPath=Number(params.path),rawStep=Number(params.step)
  const path=Number.isInteger(rawPath)&&data.paths[rawPath]?rawPath:data.recommended-1
- const step=Number.isInteger(rawStep)&&data.paths[path].steps[rawStep]?rawStep:0
+ const step=Number.isInteger(rawStep)&&data.paths[path].steps[rawStep]?rawStep:undefined
  return <article className="networkPage"><div className="inner">
   <a className="link" href={url("knowledge-network")}>所有专题</a>
-  <Construction recordId={params.id} data={data} refs={refs} docs={docs} open={open} networkPage initialPath={path} initialStep={step}/>
+  <Construction recordId={params.id} question={record.question} data={data} refs={refs} docs={docs} open={open} networkPage initialPath={path} initialStep={step}/>
  </div></article>
 }
 
@@ -257,7 +257,8 @@ export default function App(){
    }
    patch({createdAt:chat.createdAt||Date.now(),draft:'',once:null,attachment:null,revision:null,page:null,pinned:null,selection:null,messages:[...turns,message]})
    Image(null);EditTurn(false)
-   requestAnimationFrame(()=>{if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight})
+   requestAnimationFrame(()=>{if(message.construction)Array.from(scroll.current?.querySelectorAll('.construction')||[]).at(-1)?.scrollIntoView?.({block:'start'})
+    else if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight})
   }catch(e){
    if(!controller.signal.aborted&&prefs.live&&/无法连接|连接中断|密钥|认证|本地 AI 服务/.test(e.message))N({detail:e.message})
    E(controller.signal.aborted?'已停止生成':e.message)
@@ -307,11 +308,12 @@ export default function App(){
  <section className={home?"workspace home":"workspace conversation"} hidden={!!page}>
  <article ref={scroll} hidden={home}><div className="inner">
  {chat.messages.map((m,i)=>{
- return <React.Fragment key={i}>{!m.repeat&&<div className="bubble"><Rich>{m.q}</Rich></div>}
+ return <React.Fragment key={i}>{!m.construction&&!m.repeat&&<div className="bubble"><Rich>{m.q}</Rich></div>}
+ {!m.construction&&<>
  <h3 id={'reply-'+i}><Atom className="avatar"/>{m.deep?'✦ 深度分析':'AI Tutor'}<span className="note">{m.live?'在线':'本地模拟'} · {m.model||'未配置'} · {levels[m.level]}{!m.deep&&m.style?' · '+modes[m.style]:''}</span></h3>
  <div className="note">{m.basis}{m.covered>0?' · 已核对 '+m.covered+' 份资料的引文':''}{m.retried?' · 已重新核对':''}</div>
  {m.once&&<details className="note"><summary>本次提示词</summary>{m.once}</details>}
- <div className="tutorAnswer"><Rich tutor>{m.content}</Rich></div>
+ <div className="tutorAnswer"><Rich tutor>{m.content}</Rich></div></>}
  {!!m.citationReview?.length&&<details className="note citationReview">
   <summary>{m.citationReview.some(item=>item.status==='已移除')?'部分论述缺乏可核对出处 · 已移除未通过引文':'引文已自动复核修复'}</summary>
   {m.citationReview.map(item=>{
@@ -323,27 +325,32 @@ export default function App(){
   })}
  </details>}
  {m.constructionNotice&&<p className="note" role="status">{m.constructionNotice}</p>}
- {m.construction&&<Construction key={m.id} recordId={m.id} data={m.construction} refs={m.references}
-  docs={store.docs} open={open} ask={pending?null:step=>send(false,('请进一步解释「'+m.construction.topic+'」的这一推导步骤：'+step.goal+'。已知条件：'+step.conditions+'。所用公式：'+step.formula+'。为什么可以做这个变换？').slice(0,4000))}/>}
+ {m.construction&&<Construction key={m.id} question={m.q} recordId={m.id} data={m.construction} refs={m.references}
+  docs={store.docs} open={open} ask={pending?null:step=>send(false,step.question||('请进一步解释「'+m.construction.topic+'」的这一推导步骤：'+step.goal+'。已知条件：'+step.conditions+'。所用公式：'+step.formula+'。为什么可以做这个变换？').slice(0,4000))}/>}
  {m.checks?.length>0&&<details className="note mathChecks">
   <summary>数学检查 · {m.checks.some(c=>c.status==='存在不一致')?'存在不一致':m.checks.every(c=>c.status==='无法自动验证')?'无法自动验证':m.checks.length+' 项'}</summary>
   {m.checks.map((check,n)=><p key={n}><strong>{check.kind} · {check.status}</strong><br/><code>{check.expression}</code><br/>{check.detail}</p>)}
   只针对所列式子和已知条件，不保证整个物理论证成立。
  </details>}
+ {m.construction&&<details className="note"><summary>回答摘要</summary><Rich tutor>{m.content}</Rich></details>}
+ {!!m.references.length&&<details className="note"><summary>查看来源 · {m.references.length}</summary>
  {m.references.map((ref,index)=>{
   const doc=currentSource(store.docs,ref)
   if(!doc)return <p className="note" key={index}>引用已失效 · 文档已更新或删除</p>
   return <div key={index} className="evidence">
-   {ref.quote?<SourceQuote doc={doc} index={ref.page-1} quote={ref.quote} open={open} label={doc.pages[ref.page-1].corrected?'校对文本':doc.pages[ref.page-1].ocr?'OCR 转录 · 待核对':'讲义原文'}/>:<div className="note">相关检索结果 · 未逐字引用</div>}
+   {ref.quote?<SourceQuote doc={doc} index={ref.page-1} quote={ref.quote} open={open}/>:<div className="note">相关检索结果 · 未逐字引用</div>}
    <Citation doc={doc} i={ref.page-1} open={open} term={ref.quote}/>
    <details className="note"><summary>核对原始片段</summary>
-    <div className="sourceQuoteText">{ref.excerpt}</div><code>版本 {ref.revision} · 片段 {ref.fragmentId}</code>
-   </details>
+    <div className="sourceQuoteText">{ref.excerpt}</div></details>
   </div>
  })}
+ </details>}
  </React.Fragment>})}
  {pending===key&&<div className="bubble"><Rich>{draftQuestion}</Rich></div>}
  {pending===key&&preview&&<div className="streamPreview"><p className="note">AI Tutor · 正在生成，待核对</p><Rich streaming>{preview}</Rich></div>}
+ {!pending&&latest?.suggestions?.length>0&&<details className="explore"><summary>还可以继续探索</summary>
+  {latest.suggestions.slice(0,3).map((q,i)=><button key={i} onClick={()=>send(false,q)}><Rich compact>{q}</Rich></button>)}
+ </details>}
  </div></article>
  <footer className="inner">
  {home&&<div className="welcome"><Atom aria-hidden="true"/><h1>Physics Companion</h1><p>今天想弄懂哪个物理问题？</p></div>}
@@ -353,7 +360,6 @@ export default function App(){
  {!latest.construction&&prefs.live&&<button onClick={()=>send(false,last,false,true)}>显化推导</button>}
  <button onClick={async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(latest.content);b.textContent='已复制'}catch{b.textContent='复制失败'}}}>复制回答</button>
  </div>}
- {!pending&&latest?.suggestions?.length>0&&<div className="suggestions">{latest.suggestions.map(q=><button key={q} onClick={()=>send(false,q)}><Rich compact>{q}</Rich></button>)}</div>}
  <div className="composer">
  {image&&<p className="note">{image.name} · {image.busy?'本机识别中':image.text?'已提取图片文字':'识别失败'} <button disabled={image.busy||pending} onClick={()=>Image(null)}>移除图片</button></p>}
  {chat.attachment&&<button onClick={()=>patch({attachment:null,revision:null,page:null,pinned:null,selection:null})}>{attached?.name||'材料已移除'}{chat.pinned?.length>1?' · 第 '+chat.pinned.map(n=>n+1).join('、')+' 页':Number.isInteger(chat.page)&&selectedPage?' · '+locate(attached,chat.page):''}<X/></button>}
@@ -385,9 +391,9 @@ export default function App(){
  {!page&&rail&&latest&&!reader&&<Context chat={chat} docs={store.docs} open={open} close={()=>toggleRail(false)}/>}
  {notebook&&!page&&<aside className="constructionNotebook">
   <button onClick={()=>Notebook(null)}>关闭个人推导</button>
-  <Construction key={notebook.id+':'+notebook.pathIndex} recordId={notebook.id}
+  <Construction key={notebook.id+':'+notebook.pathIndex} recordId={notebook.id} question={notebook.question}
    data={{...notebook.data,recommended:notebook.pathIndex+1}} refs={notebook.refs} docs={store.docs} open={open}
-   ask={pending?null:step=>{Notebook(null);send(false,'解释「'+notebook.data.topic+'」中这一步：'+step.goal+'。成立条件：'+step.conditions)}}/>
+   ask={pending?null:step=>{Notebook(null);send(false,step.question||'解释「'+notebook.data.topic+'」中这一步：'+step.goal+'。成立条件：'+step.conditions)}}/>
  </aside>}
  {reader&&!store.docs.includes(reader.doc)&&<aside><button onClick={()=>R(null)}>关闭</button>引用已失效 · 文档已更新或删除</aside>}
  {reader&&store.docs.includes(reader.doc)&&<Reader key={reader.doc.id+':'+reader.request} {...reader} close={()=>R(null)}/>}

@@ -99,35 +99,61 @@ function Evidence({numbers,refs,docs,open}){
   if(!ref?.quote)return null
   const doc=currentSource(docs,ref)
   return <li key={n}>{doc?<button onClick={()=>open(doc,ref.page-1,ref.quote)}>{doc.name} · {locate(doc,ref.page-1)}</button>:<span>讲义版本已更新或资料已移除</span>}
-   <SourceQuote doc={doc} index={ref.page-1} quote={ref.quote} open={open} label={ref.origin||'讲义原文'}/></li>
+   <SourceQuote doc={doc} index={ref.page-1} quote={ref.quote} open={open} /></li>
  })}</ul>
 }
 
-function DerivationStep({step,index,refs,docs,open,ask,note,edit,model}){
- return <div className="derivationStep">
-  <h4>{step.phase} · {step.kind} · {step.goal}</h4>
-  {step.check&&<p className="note">{step.check.status} · {step.check.detail}</p>}
+function DerivationStep({step,index,refs,docs,open,ask,note,edit,model,focus}){
+ const [expanded,Expand]=useState(false)
+ return <div className={step.phase==="C"?"derivationStep conclusion":"derivationStep"} data-step={index} onClick={focus}>
+  <h4><small>Step {index+1}</small><Rich compact>{step.goal}</Rich></h4>
   {step.formula&&<Rich>{'$$\n'+step.formula+'\n$$'}</Rich>}
-  {model&&model!=='none'&&<ModelPlot model={model}/>}
-  <Rich>{step.operation}</Rich>
-  <dl><dt>变换依据</dt><dd><Rich>{step.basis}</Rich></dd>
-   <dt>物理意义</dt><dd><Rich>{step.meaning}</Rich></dd>
-   <dt>成立条件</dt><dd><Rich>{step.conditions}</Rich></dd></dl>
-  {!step.citations.length&&<p className="note">AI 推导 · 这一步暂无讲义引文</p>}
-  <Evidence {...{refs,docs,open}} numbers={step.citations}/>
-  <button disabled={!ask} onClick={()=>ask(step)}>追问这一步</button>
-  <details open={note?true:undefined}><summary>我的推导与解释</summary>
-   <textarea aria-label={'第 '+(index+1)+' 步的个人解释'} value={note||''} onChange={e=>edit(e.target.value)} maxLength={5000}/>
+  <Rich tutor>{step.operation}</Rich>
+  {step.meaning!==step.operation&&<Rich>{step.meaning}</Rich>}
+  {step.check?.status==='存在不一致'&&<p role="alert">{step.check.detail}</p>}
+  <details className="reasoning">
+   <summary>推导依据与条件{step.citations.length?' · 来源':''}{note?' · 已批注':''}</summary>
+   <Rich>{step.basis}</Rich><Rich>{step.conditions}</Rich>
+   <Evidence {...{refs,docs,open}} numbers={step.citations}/>
+   {ask&&<button onClick={()=>ask(step)}>追问这一步</button>}
+   <label>我的推导与解释<textarea aria-label={'第 '+(index+1)+' 步的个人解释'} value={note||''} onChange={e=>edit(e.target.value)} maxLength={5000}/></label>
   </details>
+  {model&&model!=='none'&&<details onToggle={e=>Expand(e.currentTarget.open)}><summary>探索动态模型</summary>{expanded&&<ModelPlot model={model}/>}</details>}
  </div>
 }
 
-export default function Construction({recordId,data,refs,docs,open,ask,networkPage=false,initialPath,initialStep}){
+export default function Construction({recordId,data,refs,docs,open,ask,question,networkPage=false,initialPath,initialStep}){
  const [pathIndex,Path]=useState(initialPath??data.recommended-1)
- const [stepIndex,Step]=useState(initialStep??0)
- const [all,All]=useState(false)
+ function conclusion(p){
+  const steps=data.paths[p].steps
+  const i=steps.findLastIndex(s=>s.phase==='C'&&s.formula)
+  return i<0?steps.length-1:i
+ }
+ const [stepIndex,Step]=useState(initialStep??conclusion(pathIndex))
+ const root=React.useRef(null)
+ React.useEffect(()=>{
+  if(!window.ResizeObserver)return
+  let wide
+  const observer=new ResizeObserver(([entry])=>{
+   const next=entry.contentRect.width>=960
+   if(wide!==undefined&&next!==wide){Ideas(null);MapOpen(null)}
+   wide=next
+  })
+  observer.observe(root.current)
+  return ()=>observer.disconnect()
+ },[])
+ const [ideas,Ideas]=useState(null)
+ const [map,MapOpen]=useState(null)
+ function jump(p,i){
+  select(p,i)
+  requestAnimationFrame(()=>{
+   const node=root.current?.querySelector('[data-step="'+i+'"]')
+   if(node){node.querySelector('.reasoning').open=true;node.scrollIntoView?.({block:'nearest'})}
+  })
+ }
+ React.useEffect(()=>{if(initialStep!=null&&networkPage)jump(pathIndex,initialStep)},[])
  const [draft,Draft]=useState({})
- const [network,ShowNetwork]=useState(networkPage)
+
  const [status,Status]=useState('')
  const path=data.paths[pathIndex]
  const id=recordId+':'+pathIndex
@@ -135,54 +161,52 @@ export default function Construction({recordId,data,refs,docs,open,ask,networkPa
  function edit(values){Status('');Draft(old=>({...old,[id]:{...notes,...values}}))}
  function keep(){
   const items=notebooks()
-  items[id]={id:recordId,data,refs,pathIndex,notes,updated:Date.now()}
+  items[id]={id:recordId,question,data,refs,pathIndex,notes,updated:Date.now()}
   Status(save('derivation-notes',JSON.stringify(items))?'已保存到对话历史中的个人推导':'保存失败，可导出 Markdown 留存')
  }
  const evidence={refs,docs,open}
  const showEvidence=numbers=><Evidence {...evidence} numbers={numbers||[]}/>
- function select(p,i){Path(p);Step(i);All(false);Status('')}
+ function select(p,i){Path(p);Step(i);Status('')}
  function editOwn(i,key,value){
   edit({own:notes.own.map((node,n)=>n===i?{...node,[key]:value}:node)})
  }
  const networkUrl=url('knowledge-network',{id:recordId,path:pathIndex,step:stepIndex})
- return <section className="construction" aria-label="推导工作台">
-  <h3>{data.topic}</h3>
-  <p className="note">AI 推导 · 展开步骤查看依据与适用条件</p>
-  <div className="row wrap">{data.paths.map((candidate,i)=><button key={candidate.title} aria-pressed={pathIndex===i}
-   onClick={()=>select(i,0)}>{candidate.title}</button>)}</div>
-  <p className="note">{path.entry}{pathIndex===data.recommended-1?' · '+data.recommendation:''}</p>
-  <div className="row wrap">
-   <button aria-pressed={network} onClick={()=>ShowNetwork(v=>!v)}>{network?'收起局部知识谱':'展开局部知识谱'}</button>
-   {!networkPage&&<a className="link" href={networkUrl} target="_blank" rel="noopener">在知识谱中打开 ↗</a>}
-  </div>
-  {network&&<Network data={data} path={pathIndex} index={stepIndex} select={select} evidence={showEvidence}/>}
-  {data.paths.length>1&&<details><summary>比较推导路径</summary>
-   <PathComparison data={data} path={pathIndex} index={stepIndex} select={select} evidence={showEvidence}/>
-  </details>}
-  <div className="row wrap">
-   <button onClick={()=>Step(i=>i-1)} disabled={all||!stepIndex}>上一步</button>
-   <span aria-live="polite">{stepIndex+1} / {path.steps.length}</span>
-   <button onClick={()=>Step(i=>i+1)} disabled={all||stepIndex===path.steps.length-1}>下一步</button>
-   <button aria-pressed={all} onClick={()=>All(v=>!v)}>{all?'逐步查看':'查看完整推导'}</button>
-  </div>
-  {path.steps.map((step,i)=>(all||stepIndex===i)&&<DerivationStep key={pathIndex+':'+i} {...evidence} step={step} index={i} ask={ask} model={step.model||(i===path.steps.length-1?data.model:null)}
-   note={notes.steps?.[i]} edit={text=>edit({steps:{...notes.steps,[i]:text}})}/>)}
-  {!!path.relations.length&&<details><summary>推导关系 · {path.relations.length}</summary>
-   {path.relations.map((r,i)=><div key={i}>
-    <h4>{path.steps[r.start-1].goal} → {r.kind} → {path.steps[r.end-1].goal}</h4>
-    <Rich>{r.basis}</Rich><p className="note">{r.conditions} · AI 自评：{r.confidence}</p>
-    <Evidence {...evidence} numbers={r.citations}/>
-   </div>)}
-  </details>}
-  {!!data.insights.length&&<details><summary>灵感关联</summary>
-   {data.insights.map((insight,i)=><div key={i}>
-    <h4>{insight.title} · {insight.rigor}</h4>
-    <Rich>{insight.connection+'\n\n'+insight.value+'\n\n'+insight.understanding}</Rich>
-    {insight.basis&&<><h5>数学依据</h5><Rich>{insight.basis}</Rich></>}
-    <p className="note">{[insight.dimension,insight.conditions,insight.confidence].filter(Boolean).join(' · ')}</p>
-    {insight.exploration&&<button disabled={!ask} onClick={()=>ask({goal:insight.exploration,conditions:insight.conditions,formula:''})}>{insight.exploration}</button>}<Evidence {...evidence} numbers={insight.citations}/>
-   </div>)}
-  </details>}
+ const insights=(data.insights||[]).slice(0,4)
+ return <section ref={root} className="construction" aria-label="推导工作台">
+  <div className="studyGrid" data-left={insights.length?ideas??'auto':false} data-right={map??'auto'}>
+   <div className="studyHead">
+    <h3>{data.topic}</h3>
+    <Rich>{question||path.entry}</Rich>
+    <div className="row wrap studyTools">
+     {!!insights.length&&<button onClick={()=>Ideas(!root.current.querySelector('.ideas').getClientRects().length)}>灵感</button>}
+     <button onClick={()=>MapOpen(!root.current.querySelector('.spectrum').getClientRects().length)}>公式与知识谱</button>
+     {data.paths.length>1&&data.paths.map((candidate,i)=><button key={i} aria-pressed={pathIndex===i}
+      onClick={()=>select(i,conclusion(i))}>{candidate.title}</button>)}
+    </div>
+   </div>
+   {!!insights.length&&<div className="ideas studySide">
+    <strong>可以进一步思考</strong>
+    {insights.map((item,i)=><div className="idea" key={i}>
+     <details><summary><Rich compact>{item.exploration||item.title}</Rich></summary>
+      <Rich>{[item.basis,item.understanding,item.value,item.conditions].filter(Boolean).join('\n\n')}</Rich>
+      {showEvidence(item.citations)}
+      {ask&&<button onClick={()=>ask({question:item.exploration||item.title})}>问 Tutor</button>}
+     </details>
+     <small>{item.rigor}</small><Rich>{item.connection}</Rich>
+    </div>)}
+   </div>}
+   <div className="spectrum studySide">
+    <strong>公式与知识谱</strong>
+    <Network data={data} path={pathIndex} index={stepIndex} select={jump} evidence={showEvidence}/>
+    {!networkPage&&<a className="link" href={networkUrl} target="_blank" rel="noopener">单独打开 ↗</a>}
+   </div>
+   <div className="studyChain">
+   {path.steps.map((step,i)=><DerivationStep key={pathIndex+':'+i} {...evidence} step={step} index={i} ask={ask} focus={()=>Step(i)} model={step.model||(i===path.steps.length-1?data.model:null)}
+    note={notes.steps?.[i]} edit={text=>edit({steps:{...notes.steps,[i]:text}})}/>)}
+   {data.paths.length>1&&<details><summary>比较推导路径</summary>
+    <Rich>{path.entry+' · '+data.recommendation}</Rich>
+    <PathComparison data={data} path={pathIndex} index={stepIndex} select={jump} evidence={showEvidence}/>
+   </details>}
   <details><summary>整理为我的讲义</summary>
    <button onClick={()=>edit({own:[...(notes.own||[]),{id:crypto.randomUUID(),goal:'',operation:'',formula:'',basis:'',conditions:''}]})}>添加我的步骤</button>
    {(notes.own||[]).map((node,i)=><details key={i} open><summary>用户步骤 {i+1} · {node.goal||'未命名'}</summary>
@@ -197,5 +221,7 @@ export default function Construction({recordId,data,refs,docs,open,ask,networkPa
   </details>
   <div className="row wrap"><button onClick={keep}>保存此路径</button>
    <button onClick={()=>download(data,path,refs,notes)}>导出个人讲义</button><span role="status">{status}</span></div>
+   </div>
+  </div>
  </section>
 }
