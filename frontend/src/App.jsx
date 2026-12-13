@@ -1,3 +1,4 @@
+import Construction,{notebooks} from './Construction'
 import {Backups,useSchedule} from './Backups'
 import React,{useEffect,useRef,useState} from 'react'
 import {Atom,Library as Books,ArrowUp,Settings,Paperclip,Sigma,History,SquarePen,ArrowLeft,X} from 'lucide-react'
@@ -13,10 +14,24 @@ import {Library,useDocuments} from './Library'
 import Reader,{Citation} from './Reader'
 import {Rich,formulas} from './Rich'
 
+function NetworkPage({params,history,docs,open}){
+ const savedRecord=Object.values(notebooks()).find(item=>item.id===params.id)
+ const message=Object.values(history).flatMap(chat=>chat.messages).find(item=>item.id===params.id&&item.construction)
+ const data=message?.construction??savedRecord?.data
+ const refs=message?.references??savedRecord?.refs
+ if(!data)return <article className="networkPage"><p>找不到专题。请从当前浏览器的 Tutor 或个人推导打开知识谱。</p></article>
+ const rawPath=Number(params.path),rawStep=Number(params.step)
+ const path=Number.isInteger(rawPath)&&data.paths[rawPath]?rawPath:data.recommended-1
+ const step=Number.isInteger(rawStep)&&data.paths[path].steps[rawStep]?rawStep:0
+ return <article className="networkPage"><div className="inner">
+  <Construction recordId={params.id} data={data} refs={refs} docs={docs} open={open} networkPage initialPath={path} initialStep={step}/>
+ </div></article>
+}
+
 function route(){
  const loc=globalThis.location
  const path=loc?.protocol==='file:'?loc.hash.slice(1).split("?")[0]:loc?.pathname
- return ['/knowledge','/settings'].includes(path)?path.slice(1):''
+ return ['/knowledge','/settings','/knowledge-network'].includes(path)?path.slice(1):''
 }
 const defaults={live:globalThis.location?.protocol!=='file:',provider:'DeepSeek',url:'https://api.deepseek.com',normal:'',advanced:'deepseek-reasoner',level:1,style:0,dark:false}
 function Preferences({prefs,update,store,warning}){
@@ -46,6 +61,7 @@ export default function App(){
  const [initial]=useState(params)
  const c=courses[+initial.course]?+initial.course:0
  const h=courses[c].chapters[+initial.chapter]?+initial.chapter:c?0:4
+ const [notebook,Notebook]=useState(null)
  const [network,N]=useState({loading:true})
  const [editTurn,EditTurn]=useState(false)
  const [image,Image]=useState(null)
@@ -60,7 +76,7 @@ export default function App(){
   }).then(N).catch(()=>{if(!controller.signal.aborted)N({detail:'本地服务未连接，请启动 start-ai.cmd'})})
   return ()=>controller.abort()
  },[])
- const [conversation,Conversation]=useState(()=>initial.doc&&page!=='knowledge'?c+'-'+h+':'+crypto.randomUUID():c+'-'+h)
+ const [conversation,Conversation]=useState(()=>c+'-'+h+':'+crypto.randomUUID())
  const [editing,J]=useState(false)
  const [preview,Preview]=useState('')
  const [pending,W]=useState(''),[error,E]=useState('')
@@ -112,15 +128,16 @@ export default function App(){
   Conversation(next);Y(false)
  }
  const last=latest?.q||''
- async function send(deep=false,explicit='',retry=false){
+ async function send(deep=false,explicit='',retry=false,construction=false){
   const q=explicit||chat.draft.trim()||(deep?last:'')
   if(!store.ready){E("正在载入本地讲义，请稍后发送");return}
   if(!q||abort.current||editing||image?.busy)return
+  if(construction&&!prefs.live){E('构建专题需要连接在线 AI');return}
   const docs=store.docs
   const turns=retry||editTurn&&!explicit?chat.messages.slice(0,-1):chat.messages
   const previous=turns.at(-1)
   const follow=previous?.docId&&!chat.attachment&&((deep&&!chat.draft.trim())||/^(那|这里|这一步|继续|再解释|上面)/.test(q))
-  const source=sourceFor(docs,follow&&docs.some(d=>d.id===previous.docId&&documentVersion(d)===previous.revision)?{...chat,deep,attachment:previous.docId,page:previous.i}:{...chat,deep},q)
+  const source=sourceFor(docs,construction?{...chat,deep:true}:follow&&docs.some(d=>d.id===previous.docId&&documentVersion(d)===previous.revision)?{...chat,deep,attachment:previous.docId,page:previous.i}:{...chat,deep},q)
   const expected=follow?previous.revision:chat.attachment?chat.revision:null
   if(chat.attachment&&!source.d){
    E('资料已移除或所选页没有可提取文本，请检查页码与解析状态')
@@ -147,7 +164,7 @@ export default function App(){
     {role:'assistant',content:turn.content.slice(0,4000)}
    ])
    const result=prefs.live?await requestAI({model,history,question:once||q,fragments:source.fragments,instruction,
-    derivation:/推导|证明/.test(q)&&![1,2,4].includes(style)},text=>{
+    construction,derivation:/推导|证明/.test(q)&&![1,2,4].includes(style)},text=>{
     const node=scroll.current
     const nearBottom=node&&node.scrollHeight-node.scrollTop-node.clientHeight<120
     Preview(text)
@@ -159,7 +176,7 @@ export default function App(){
    const primary=references[0]
    const renderedFormulas=formulas(result.answer)
    const formulaNotes=(result.formula_notes||[]).filter(n=>renderedFormulas.includes(n.formula))
-   Object.assign(message,{formulaNotes,content:result.answer,suggestions:result.suggestions,checks:result.checks,basis:prefs.live&&!references.some(r=>r.quote)?'无讲义依据 · 模型知识':result.basis,retried:result.retried,references,
+   Object.assign(message,{construction:result.construction,formulaNotes,content:result.answer,suggestions:result.suggestions,checks:result.checks,basis:prefs.live&&!references.some(r=>r.quote)?'无讲义依据 · 模型知识':result.basis,retried:result.retried,references,
     covered:new Set(references.filter(ref=>ref.quote).map(ref=>ref.docId)).size,docId:primary?.docId,i:primary?primary.page-1:undefined,revision:primary?.revision})
    remember(message)
    patch({draft:'',once:null,attachment:null,revision:null,page:null,pinned:null,selection:null,messages:[...turns,message]})
@@ -183,13 +200,16 @@ export default function App(){
  {page!=='knowledge'&&<a className="link libraryLink" target="_blank" rel="noopener" href={url('knowledge',{course,chapter})}><Books/>知识库</a>}
  <button title="用户设置" onClick={()=>go(page==='settings'?'':'settings')}><Settings/></button></header>}
  <main className={rail?'withContext':''}>
- {show&&<aside className="history"><h3>对话历史</h3>{past.map((a,i)=><button key={i} onClick={()=>{
+ {show&&<aside className="history"><h3>对话历史</h3>
+ {Object.entries(notebooks()).map(([id,record])=><button key={id} onClick={()=>{Notebook(record);Y(false)}}>
+  我的推导 · {record.data.topic} · {record.data.paths[record.pathIndex].title}</button>)}{past.map((a,i)=><button key={i} onClick={()=>{
  const k=a.course+'-'+a.chapter+':past-'+i
  if(!history[k])S(old=>({...old,[k]:a.chat}))
  select(a.course,a.chapter,k)
  }}>{courses[a.course].chapters[a.chapter]} · {a.chat.messages.at(-1)?.q||a.chat.draft||question}</button>)}
  {Object.keys(history).filter(k=>history[k].messages.length).map(k=>{const [c,h]=k.split(':')[0].split('-').map(Number);return <button key={k} onClick={()=>select(c,h,k)}>{history[k].messages.at(-1)?.q}</button>})}</aside>}
  {page==='settings'&&<Preferences store={store} warning={backupWarning} prefs={prefs} update={update}/>}
+ {page==='knowledge-network'&&<NetworkPage params={params()} history={history} docs={store.docs} open={open}/>}
  {page==='knowledge'&&<Library go={go} course={course} chapter={chapter} store={store} open={open} study={select}/>}
  <section className={home?"workspace home":"workspace conversation"} hidden={!!page}>
  <article ref={scroll} hidden={home}><div className="inner">
@@ -199,6 +219,8 @@ export default function App(){
  <div className="note">{m.basis}{m.covered>0?' · 已核对 '+m.covered+' 份资料的引文':''}{m.retried?' · 已重新核对':''}</div>
  {m.once&&<details className="note"><summary>本次提示词</summary>{m.once}</details>}
  <Rich>{m.content}</Rich>
+ {m.construction&&<Construction key={m.id} recordId={m.id} data={m.construction} refs={m.references}
+  docs={store.docs} open={open} ask={pending?null:step=>send(false,('请进一步解释「'+m.construction.topic+'」的这一推导步骤：'+step.goal+'。已知条件：'+step.conditions+'。所用公式：'+step.formula+'。为什么可以做这个变换？').slice(0,4000))}/>}
  {m.checks?.length>0&&<details className="note mathChecks">
   <summary>数学检查 · {m.checks.some(c=>c.status==='存在不一致')?'存在不一致':m.checks.every(c=>c.status==='无法自动验证')?'无法自动验证':m.checks.length+' 项'}</summary>
   {m.checks.map((check,n)=><p key={n}><strong>{check.kind} · {check.status}</strong><br/><code>{check.expression}</code><br/>{check.detail}</p>)}
@@ -223,7 +245,8 @@ export default function App(){
  {home&&<div className="welcome"><Atom aria-hidden="true"/><h1>Physics Companion</h1><p>今天想弄懂哪个物理问题？</p></div>}
  {!home&&!pending&&latest&&<div className="turnActions">
  <button onClick={()=>{EditTurn(true);patch({draft:last,once:null});input.current.focus()}}>修改上一问</button>
- <button onClick={()=>send(latest.deep,last,true)}>重新回答</button>
+ <button onClick={()=>send(latest.deep,last,true,!!latest.construction)}>重新回答</button>
+ {!latest.construction&&prefs.live&&<button onClick={()=>send(false,last,false,true)}>显化推导</button>}
  <button onClick={async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(latest.content);b.textContent='已复制'}catch{b.textContent='复制失败'}}}>复制回答</button>
  </div>}
  {!pending&&latest?.suggestions?.length>0&&<div className="suggestions">{latest.suggestions.map(q=><button key={q} onClick={()=>send(false,q)}><Rich compact>{q}</Rich></button>)}</div>}
@@ -250,11 +273,18 @@ export default function App(){
  {!home&&<div className="levels">{levels.map((v,n)=><button key={v} aria-pressed={n===level} title={['基础概念与分步解释','简明回答与关键推导','完整推导、条件与极限'][n]} onClick={()=>update('level',n)}>{v}</button>)}</div>}
  <span className="grow"/>
  {!home&&<button className="revise" disabled={!!pending||(!last&&!chat.draft.trim())} onClick={()=>J(!editing)}>提示词修正</button>}
- {!home&&<button className="deep" disabled={editing||!!pending||!last&&!chat.draft.trim()} title={'使用 '+prefs.advanced+' 分析输入或上一问'} onClick={()=>send(true)}>✦ 深度分析</button>}
+ {home&&chat.draft.trim()&&prefs.live&&<button onClick={()=>send(false,'',false,true)}>显化推导</button>}
+ {!home&&<button className="deep"  disabled={editing||!!pending||!last&&!chat.draft.trim()} title={'使用 '+prefs.advanced+' 分析输入或上一问'} onClick={()=>send(true)}>✦ 深度分析</button>}
  {pending?<button onClick={()=>abort.current?.abort()}>停止生成</button>:<button className="send" disabled={editing||!!pending} aria-label="发送问题" title="发送" onClick={()=>send()}><ArrowUp/></button>}</div></div>
  <small className="connection">{prefs.live?(network.loading?'正在检查本地服务':network.configured?(network.connected?'DeepSeek 在线':'DeepSeek 已配置')+' · 发送时使用匹配摘录':network.detail):network.detail&&location.protocol==='file:'?network.detail:'离线检索'} · Shift + Enter 换行</small></footer>
  </section>
  {!page&&rail&&latest&&!reader&&<Context chat={chat} docs={store.docs} open={open} close={()=>toggleRail(false)}/>}
+ {notebook&&!page&&<aside className="constructionNotebook">
+  <button onClick={()=>Notebook(null)}>关闭个人推导</button>
+  <Construction key={notebook.id+':'+notebook.pathIndex} recordId={notebook.id}
+   data={{...notebook.data,recommended:notebook.pathIndex+1}} refs={notebook.refs} docs={store.docs} open={open}
+   ask={pending?null:step=>{Notebook(null);send(false,'解释「'+notebook.data.topic+'」中这一步：'+step.goal+'。成立条件：'+step.conditions)}}/>
+ </aside>}
  {reader&&!store.docs.includes(reader.doc)&&<aside><button onClick={()=>R(null)}>关闭</button>引用已失效 · 文档已更新或删除</aside>}
  {reader&&store.docs.includes(reader.doc)&&<Reader key={reader.doc.id+':'+reader.request} {...reader} close={()=>R(null)}/>}
  </main></div>

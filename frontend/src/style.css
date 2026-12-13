@@ -294,3 +294,25 @@ main:has(>.reader) .rail{display:none}
 .rich .formulaInline:hover [data-copy],.rich .formulaInline:focus-within [data-copy]{opacity:1;pointer-events:auto}
 .rich .formulaBlock [data-copy]{position:sticky;top:auto;right:auto;z-index:0}
 .suggestions .formulaInline{display:inline;overflow:visible}
+
+.construction{display:block;margin:20px 0;padding:14px 0;border-top:1px solid var(--line)}
+.construction button[aria-pressed=true]{background:var(--tint);color:var(--blue)}
+.construction summary{cursor:pointer}
+.construction details{margin-block:12px}
+.construction textarea{display:block;width:100%;min-height:70px;border:1px solid var(--line);border-radius:6px;padding:8px}
+.construction label{display:block;margin:8px 0}
+.derivationStep dl dt{font-weight:600}
+.derivationStep dl dd{margin-left:0}
+.stepEvidence{padding-left:14px}
+.constructionNotebook{position:absolute;right:0;height:100%;width:min(740px,100%);background:var(--bg);padding:16px;z-index:6;box-shadow:-8px 0 24px #0002}
+
+.derivationNetwork{margin:12px 0}
+.derivationNetwork nav{display:block;border:0}
+.networkPath{padding:8px 0}
+.networkPath button{font-size:13px;overflow-wrap:anywhere}
+.pathComparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pathComparison>div{padding:10px;background:var(--side);border-radius:6px}
+.modelPlot svg{width:min(100%,600px);display:block}
+.modelPlot input{display:inline-block;margin-left:12px;vertical-align:middle}
+.modelPlot label{font-size:13px}
+@media(max-width:620px){.pathComparison{grid-template-columns:1fr}}

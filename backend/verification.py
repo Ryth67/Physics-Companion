@@ -37,6 +37,19 @@ async def review(result, job, attempt):
             expressions.append(expression)
         if len(expressions) == 5:
             break
+    paths = result.get("_construction", {}).get("paths", [])
+    if paths:
+        # Round-robin samples across paths so an alternative is not starved.
+        for steps in zip(*(p["steps"] for p in paths), strict=False):
+            for step in steps:
+                expr = step["formula"].strip()
+                if len(expressions) < 5 and len(expr) <= 240 and ("=" in expr or "≡" in expr) and expr not in expressions:
+                    expressions.append(expr)
+        for path in paths:
+            for step in path["steps"]:
+                expr = step["formula"].strip()
+                if len(expressions) < 5 and len(expr) <= 240 and ("=" in expr or "≡" in expr) and expr not in expressions:
+                    expressions.append(expr)
     if expressions:
         async with gate:
             checks = await asyncio.to_thread(calculate, expressions)
@@ -45,6 +58,10 @@ async def review(result, job, attempt):
                        detail="未提取到受支持的显式数学等式")]
     else:
         checks = []
+    by_expression = {check["expression"]: check for check in checks}
+    for path in paths:
+        for step in path["steps"]:
+            step["check"] = by_expression.get(step["formula"].strip())
     result["_verified"] = checks
     if attempt:
         return []

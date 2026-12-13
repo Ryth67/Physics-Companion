@@ -11,6 +11,18 @@ Object.assign(globalThis,{DOMMatrix,Path2D,ImageData})
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'})
 try {
  const {renderRich}=await vite.ssrLoadModule('/src/Rich.jsx')
+ const {intensity,squareWave}=await vite.ssrLoadModule('/src/ModelPlot.jsx')
+ const {toMarkdown}=await vite.ssrLoadModule('/src/Construction.jsx')
+ assert.equal(intensity(0,.55,16,4),1)
+ assert.ok(intensity(Math.asin(.55/(2*16)),.55,16,4)<1e-20)
+ assert.ok(intensity(Math.asin(.55/4),.55,16,4)<1e-20)
+ assert.ok(Math.abs(squareWave(Math.PI/2,1)-4/Math.PI)<1e-12)
+ assert.ok(Math.abs(squareWave(Math.PI/2,25)-1)<.02)
+ const record=toMarkdown({topic:'专题'},{title:'路径',entry:'基础',relations:[],steps:[
+  {phase:'B',goal:'投影',basis:'正交性',operation:'取内积',conditions:'整周期',meaning:'选取分量',formula:'f=1',citations:[1]}
+ ]},[{page:3,docId:'notes',revision:'r1',quote:'orthogonality'}],{steps:{0:'我自己的推导'},links:'我的联系',web:'外部来源'})
+ for(const value of ['PDF 第 3 页','我自己的推导','我的联系','外部来源','AI 推导'])assert.ok(record.includes(value))
+
  const math=String.raw`行内 $F=-kx$ 和 \( \vec{E}=\nabla\phi \)。
 \[
 \begin{aligned}
@@ -357,6 +369,35 @@ $$\begin{matrix}\alpha&\beta\\1&2\end{matrix}$$`
  assert.match(el('.composer [role=alert]').textContent,/无法连接本地 AI/)
  assert.doesNotMatch(el('.workspace article').textContent,/停止测试/)
  assert.ok(Object.values(JSON.parse(window.localStorage.getItem('pc-conversations'))).some(c=>c.messages.some(m=>m.content==='在线测试回答')))
+ const baseStep={kind:'推导步骤',goal:'定义振动周期',operation:'选取一个周期',basis:'重复运动',meaning:'识别系统重复所需时间',conditions:'理想简谐振动',formula:'T=2\\pi/\\omega',citations:[1]}
+ const samplePath={title:'运动方程',entry:'线性力学',steps:['A','B','C'].map((phase,i)=>({...baseStep,phase,goal:baseStep.goal+i})),relations:[]}
+ globalThis.fetch=async (url,options)=>{
+  if(url==='/api/status')return Response.json({configured:true})
+  const job=JSON.parse(options.body)
+  const fragment=job.fragments.find(f=>f.excerpt.includes('振动周期'))
+  assert.ok(fragment)
+  return Response.json({answer:'振动周期',basis:'依据资料推导',citations:[{fragmentId:fragment.fragmentId,quote:'振动周期'}],
+   construction:job.construction?{topic:'周期的推导',recommended:1,recommendation:'基础路线',paths:[samplePath,{...samplePath,title:'能量守恒'}],model:'none',insights:[]}:null})
+ }
+ await change('textarea','')
+ const construct=[...document.querySelectorAll('.turnActions button')].find(btn=>btn.textContent==='显化推导')
+ await act(async()=>construct.click())
+ assert.equal(el('.construction h3').textContent,'周期的推导')
+ const press=async (scope,label)=>act(async()=>[...document.querySelectorAll(scope)].find(button=>button.textContent===label).click())
+ await press('.construction button','下一步')
+ assert.match(el('.derivationStep h4').textContent,/B ·/)
+ await press('.construction button','能量守恒')
+ assert.match(el('.derivationStep h4').textContent,/A ·/)
+ await change('.derivationStep textarea','我通过能量守恒解释')
+ await press('.construction button','保存此路径')
+ assert.match(window.localStorage.getItem('pc-derivation-notes'),/我通过能量守恒解释/)
+ await press('.stepEvidence button','简谐振动 · 示例讲义.pdf · 第 3 页')
+ assert.ok(el('.reader'))
+ await click('[title=关闭阅读器]')
+ await click('[title=对话历史]')
+ await press('.history button','我的推导 · 周期的推导 · 能量守恒')
+ assert.equal(el('.constructionNotebook textarea').value,'我通过能量守恒解释')
+ await press('.constructionNotebook button','关闭个人推导')
  globalThis.fetch=originalFetch
  await act(async()=>linked.unmount())
  console.log('linked tutor, prompt preview and opt-in model requests passed')

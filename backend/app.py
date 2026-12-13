@@ -7,12 +7,13 @@ from pathlib import Path
 from typing import Literal
 
 from .verification import review
+from .construction import check_construction, PROMPT as CONSTRUCTION_PROMPT
 from .ocr import page_ocr
 from .providers import ChatOptions, ProviderError, get_provider
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, model_validator
+from pydantic import ValidationError, BaseModel, Field, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 env_file = Path(__file__).resolve().parents[1] / ".env"
@@ -52,6 +53,7 @@ class Job(BaseModel):
     stream: bool = False
     optimize: bool = False
     derivation: bool = False
+    construction: bool = False
 
     @model_validator(mode="after")
     def validate_sources(self):
@@ -122,6 +124,15 @@ def issues(result, job):
         citations = checked_citations(result, job)
     except ValueError as error:
         return [str(error)]
+    if job.construction:
+        try:
+            result["_construction"] = check_construction(result.get("construction"), citations)
+        except ValidationError as error:
+            problems = [".".join(map(str, item["loc"])) + " " + item["msg"]
+                        for item in error.errors(include_url=False, include_input=False)[:3]]
+            errors.append("修正结构化推导：" + "；".join(problems)[:350])
+        except ValueError as error:
+            errors.append("修正结构化推导：" + str(error)[:350])
     if quote and quote not in job.excerpt:
         errors.append("引用不在所给资料中，重新逐字核对或移除")
     if result.get("basis")=="依据资料推导" and not quote.strip() and not citations:
@@ -135,7 +146,7 @@ def issues(result, job):
         errors.append("删除 answer 内的来源标记（包括 S 加数字、方括号编号、页码、链接），保留 citations 数组内的逐字证据")
     if text.count("$")%2:
         errors.append("修正公式分隔符")
-    if job.derivation and len(re.findall(r"=|⇒|\\Rightarrow|因此|代入|由此",text))<2:
+    if job.derivation and not job.construction and len(re.findall(r"=|⇒|\\Rightarrow|因此|代入|由此",text))<2:
         errors.append("检查是否缺少从已知条件到结论的中间推导")
     normalize=lambda s:re.sub(r"[\s$*{}]","",s.replace("−","-"))
     if "F=-kx" in normalize(job.excerpt+" ".join(f.excerpt for f in job.fragments)) and "F=kx" in normalize(text) and "大小" not in text:
@@ -212,7 +223,7 @@ def answer_result(result, attempt, job):
             fields = {k: note.get(k) for k in ("formula", "symbols", "conditions")}
             if all(isinstance(v, str) and len(v) <= 400 for v in fields.values()) and fields["formula"]:
                 formula_notes.append(fields)
-    return {"formula_notes": formula_notes, "suggestions": suggestions[:3], "citations": checked_citations(result, job), "answer": result["answer"], "quote": result.get("quote", ""),
+    return {"construction": result.get("_construction") if job.construction else None, "formula_notes": formula_notes, "suggestions": suggestions[:3], "citations": checked_citations(result, job), "answer": result["answer"], "quote": result.get("quote", ""),
             "basis": "依据资料推导" if result.get("basis") == "依据资料推导" else "补充知识",
             "checks": result.get("_verified", []), "retried": bool(attempt)}
 
@@ -262,6 +273,8 @@ async def tutor(job:Job,request:Request):
     messages.append({"role": "user", "content": json.dumps(payload, ensure_ascii=False)})
     if job.optimize:
         return {"answer": await complete(job.model, messages)}
+    if job.construction:
+        messages[0]["content"] += CONSTRUCTION_PROMPT
     if job.derivation:
         messages[0]["content"] += (
             r" 对适合独立核对的关键步骤，请把完整等式单独放在 $...$ 内，使用显式乘号 * 或 \cdot。"
@@ -289,6 +302,7 @@ async def tutor(job:Job,request:Request):
 
 @app.get("/")
 @app.get("/knowledge")
+@app.get("/knowledge-network")
 @app.get("/settings")
 def index():
     return FileResponse(dist/"index.html")

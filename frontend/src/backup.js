@@ -87,6 +87,9 @@ export function mergeLearning(old,added){
   result['pc-conversations']={...added['pc-conversations'],...old['pc-conversations']}
  }
  if(history.size)result['pc-questions']=[...history.values()]
+ if(old['pc-derivation-notes']||added['pc-derivation-notes']){
+  result['pc-derivation-notes']=JSON.stringify({...JSON.parse(added['pc-derivation-notes']||'{}'),...JSON.parse(old['pc-derivation-notes']||'{}')})
+ }
  return result
 }
 
