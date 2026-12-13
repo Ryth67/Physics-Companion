@@ -45,14 +45,34 @@ class TutorTests(unittest.TestCase):
         self.assertIn("资料不足",result.json()["answer"])
 
     @patch("backend.app.complete", new_callable=AsyncMock)
+    def test_targeted_quote_repair(self, call):
+        fragments = [dict(docId=k, revision="r", page=2, offset=0, fragmentId=k, excerpt=k+"原文") for k in "甲乙"]
+        call.side_effect = [
+            '{"answer":"保留正文","citations":[{"source":"S1","quote":"甲原文"},{"source":"S2","quote":"错误"}]}',
+            '{"repairs":[{"index":1,"quote":"错误"},{"index":2,"quote":"乙原文"}]}'
+        ]
+        result = self.client.post("/api/tutor", headers=self.headers, json=dict(question="结合两份讲义", fragments=fragments)).json()
+        self.assertEqual(call.await_count, 2)
+        self.assertNotIn("甲原文", call.call_args.args[1][-1]["content"])
+        self.assertEqual(result["answer"], "保留正文")
+        self.assertEqual([c["quote"] for c in result["citations"]], ["甲原文", "乙原文"])
+        self.assertEqual(result["citation_review"][0]["status"], "已修复")
+
+    @patch("backend.app.complete", new_callable=AsyncMock)
     def test_quote_whitespace(self, call):
         fragment=dict(docId="d",revision="r",page=1,offset=0,fragmentId="f",excerpt="The wave\n   equation is E = -a")
         call.return_value='{"answer":"推导","citations":[{"source":"S1","quote":"wave equation"}]}'
         def request():
             return self.client.post("/api/tutor",headers=self.headers,json=dict(question="解释",fragments=[fragment]))
         self.assertEqual(request().json()["citations"][0]["quote"], "wave\n   equation")
-        call.return_value='{"answer":"错误","citations":[{"source":"S1","quote":"E = a"}]}'
-        self.assertEqual(request().status_code,422)
+        call.side_effect = ['{"answer":"保留正文","citations":[{"source":"S1","quote":"E = a"}]}',
+                            '{"repairs":[{"index":1,"quote":"E = a"}]}','{}']
+        response=request()
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.json()["answer"],"保留正文")
+        self.assertEqual(response.json()["citations"],[])
+        self.assertEqual(response.json()["citation_review"][0]["status"],"已移除")
+
 
     @patch("backend.app.get_provider")
     def test_service_status(self, provider):
@@ -95,16 +115,22 @@ class TutorTests(unittest.TestCase):
                      for name, page, text in [("a", 4, "回复力 F=-kx"), ("b", 9, "合力 ma")]]
         job = dict(question="推导", fragments=fragments)
         call.side_effect = [
-            '{"answer":"错误","citations":[{"source":"S2","quote":"回复力"}]}',
-            '{"answer":"推导","basis":"依据资料推导","citations":[{"source":"S1","quote":"回复力"},{"source":"S2","quote":"合力"}]}'
+            '{"answer":"两条独立论述","basis":"依据资料推导","citations":[{"source":"S1","quote":"回复力"},{"source":"S2","quote":"回复力"}]}',
+            '{"repairs":[{"index":2,"quote":"合力"}]}'
         ]
         result = self.client.post("/api/tutor", headers=self.headers, json=job).json()
+        self.assertEqual(result["answer"],"两条独立论述")
         self.assertEqual([c["fragmentId"] for c in result["citations"]], ["a","b"])
         self.assertTrue(result["retried"])
+        self.assertEqual(result["citation_review"][0]["page"],9)
+        self.assertEqual(result["citation_review"][0]["status"],"已修复")
         self.assertIn("合力 ma", call.call_args.args[1][1]["content"])
+        self.assertNotIn("回复力 F=-kx", call.call_args.args[1][1]["content"])
         call.side_effect = None
         call.return_value = '{"answer":"错误","citations":[{"source":"S8","quote":"合力"}]}'
-        self.assertEqual(self.client.post("/api/tutor", headers=self.headers, json=job).status_code,422)
+        response=self.client.post("/api/tutor", headers=self.headers, json=job)
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.json()["citations"],[])
         call.return_value = '{"answer":"见第 999 页","citations":[{"source":"S1","quote":"回复力"}]}'
         self.assertEqual(self.client.post("/api/tutor",headers=self.headers,json=job).status_code,422)
         fragments[0]["excerpt"] = "x" * 2200

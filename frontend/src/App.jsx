@@ -1,3 +1,5 @@
+import {ConfirmRemoval,SortMenu} from './Manage'
+import {clearUsage,readUsage,sorted,useEvent,savedSort,saveSort} from './usage'
 import {SourceQuote} from './SourceQuote'
 import Construction,{notebooks} from './Construction'
 import {Backups,useSchedule} from './Backups'
@@ -99,7 +101,8 @@ export default function App(){
   return {...previous,[conversation]:{lesson:false,draft:prior?.q||(initial.id==='sample'?question:''),messages:[],attachment:initial.doc,revision:initial.revision,page:Number(initial.p)-1,
    pinned:initial.pages?.split(',').slice(0,8).map(n=>Number(n)-1),
    selection:initial.length?{offset:Number(initial.start),length:Number(initial.length)}:null}}
- }),[past]=useState(()=>saved('past',[])),[show,Y]=useState(false)
+ }),[past,Past]=useState(()=>saved('past',[])),[show,Y]=useState(false)
+ const [chatSort,ChatSort]=useState(()=>savedSort('conversations')),[marked,Mark]=useState([]),[removal,Removal]=useState(null),[historyStatus,HistoryStatus]=useState('')
  const scroll=useRef(),input=useRef(),attachment=useRef(),store=useDocuments()
  const key=conversation
  const chat=history[key]??{messages:[],draft:''}
@@ -109,7 +112,11 @@ export default function App(){
  useEffect(()=>{
   const changes=Object.fromEntries(Object.entries(history).filter(([id,value])=>committed.current[id]!==value))
   if(!Object.keys(changes).length)return
-  const ok=save('conversations',{...saved('conversations',{}),...changes})
+  const persisted=saved('conversations',{})
+  for(const id of Object.keys(changes)){
+   if(Object.hasOwn(committed.current,id)&&!Object.hasOwn(persisted,id))delete changes[id]
+  }
+  const ok=save('conversations',{...persisted,...changes})
   if(ok)committed.current=history
   else E('浏览器存储空间不足，本次对话仍可在当前页面查看')
  },[history])
@@ -130,14 +137,67 @@ export default function App(){
   if(to!==page)window.history.pushState(null,'',(location.protocol==='file:'?'#':'')+'/'+to)
   P(to);R(null);Y(false)
  }
- function select(c,h,id=c+'-'+h){if(abort.current)return;Conversation(id);C(c);H(h);Image(null);EditTurn(false);E('');go('')}
- function open(doc,i,term=""){R(previous=>({doc,start:i,term,request:(previous?.request??0)+1}))}
+ function select(c,h,id=c+'-'+h){if(abort.current)return;useEvent('conversations',id,'open');Conversation(id);C(c);H(h);Image(null);EditTurn(false);E('');go('')}
+ function open(doc,i,term=""){useEvent('documents',doc.id,'open',doc.createdAt||doc.file?.lastModified);R(previous=>({doc,start:i,term,request:(previous?.request??0)+1}))}
  function reset(replacement={lesson:false,messages:[],draft:'',once:null,attachment:null,revision:null,page:null,pinned:null,selection:null}){
   J(false)
   Image(null);E('');toggleRail(false);EditTurn(false)
   const next=course+'-'+chapter+':'+crypto.randomUUID()
-  S(old=>({...saved('conversations',{}),...old,[next]:replacement}))
+  S(old=>({...old,[next]:replacement}))
   Conversation(next);Y(false)
+ }
+ const entries=[
+  ...Object.entries(history).filter(([,value])=>value.messages.length).map(([id,value])=>{
+   const [c,h]=id.split(':')[0].split('-').map(Number)
+   return {id,name:value.messages.at(-1).q,chat:value,course:c,chapter:h,added:value.createdAt}
+  }),
+  ...past.map((value,i)=>({...value,id:'past:'+i,name:value.chat.messages.at(-1)?.q||value.chat.draft||'旧对话',legacy:i}))
+ ]
+ useEffect(()=>{
+  function sync(e){
+   if(e.key==='pc-conversations'){
+    const current=saved('conversations',{})
+    committed.current=current
+    S(current)
+    if(!current[key]&&history[key]){
+     abort.current?.abort()
+     Conversation(course+'-'+chapter+':'+crypto.randomUUID())
+     Image(null);EditTurn(false);J(false)
+    }
+   }else if(e.key==='pc-past')Past(saved('past',[]))
+  }
+  window.addEventListener('storage',sync)
+  return ()=>window.removeEventListener('storage',sync)
+ },[key,history,course,chapter])
+ function deleteConversations(){
+  if(!removal||pending)return
+  if(removal.all&&removal.stage===1){Removal({...removal,stage:2});return}
+  const ids=new Set(removal.items.filter(item=>item.legacy==null).map(item=>item.id))
+  const removedLegacy=new Set(removal.items.filter(item=>item.legacy!=null).map(item=>item.legacy))
+  const previous=saved('conversations',{}),previousPast=saved('past',[])
+  const next={...previous}
+  if(removedLegacy.size&&JSON.stringify(previousPast)!==JSON.stringify(past)){
+   Past(previousPast);Removal(null);Mark([]);HistoryStatus('旧历史已变动，请重新选择');return
+  }
+  const remainingPast=previousPast.filter((_,index)=>!removedLegacy.has(index))
+  const removedTurns=new Set(removal.items.flatMap(item=>item.chat.messages.map(turn=>turn.id)))
+  ids.forEach(id=>delete next[id])
+  for(const retained of [...Object.values(next),...remainingPast.map(item=>item.chat)]){
+   for(const turn of retained.messages)removedTurns.delete(turn.id)
+  }
+  if(!save('conversations',next)||!save('past',remainingPast)){
+   save('conversations',previous);save('past',previousPast)
+   HistoryStatus('删除失败，浏览器存储不可用');Removal(null);return
+  }
+  save('questions',saved('questions',[]).filter(item=>!removedTurns.has(item.id)))
+  clearUsage('conversations',removal.items.map(item=>item.id))
+  committed.current=next
+  S(next);Past(remainingPast)
+  if(ids.has(key)){
+   Conversation(course+'-'+chapter+':'+crypto.randomUUID())
+   Image(null);EditTurn(false);J(false);E('')
+  }
+  Mark([]);Removal(null);HistoryStatus('已删除所选对话，个人推导已保留。')
  }
  const last=latest?.q||''
  async function send(deep=false,explicit='',retry=false,construction=false){
@@ -188,10 +248,14 @@ export default function App(){
    const primary=references[0]
    const renderedFormulas=formulas(result.answer)
    const formulaNotes=(result.formula_notes||[]).filter(n=>renderedFormulas.includes(n.formula))
-   Object.assign(message,{construction:result.construction,constructionNotice:result.construction_notice,formulaNotes,content:result.answer,suggestions:result.suggestions,checks:result.checks,basis:prefs.live&&!references.some(r=>r.quote)?'无讲义依据 · 模型知识':result.basis,retried:result.retried,references,
+   Object.assign(message,{construction:result.construction,constructionNotice:result.construction_notice,citationReview:result.citation_review?.map(item=>({...item,docName:docs.find(doc=>doc.id===item.docId)?.name})),formulaNotes,content:result.answer,suggestions:result.suggestions,checks:result.checks,basis:prefs.live&&!references.some(r=>r.quote)?'无讲义依据 · 模型知识':result.basis,retried:result.retried,references,
     covered:new Set(references.filter(ref=>ref.quote).map(ref=>ref.docId)).size,docId:primary?.docId,i:primary?primary.page-1:undefined,revision:primary?.revision})
    remember(message)
-   patch({draft:'',once:null,attachment:null,revision:null,page:null,pinned:null,selection:null,messages:[...turns,message]})
+   useEvent('conversations',key,'turn',chat.createdAt)
+   for(const id of new Set(references.filter(ref=>ref.quote).map(ref=>ref.docId))){
+    useEvent('documents',id,'cite',docs.find(doc=>doc.id===id)?.createdAt)
+   }
+   patch({createdAt:chat.createdAt||Date.now(),draft:'',once:null,attachment:null,revision:null,page:null,pinned:null,selection:null,messages:[...turns,message]})
    Image(null);EditTurn(false)
    requestAnimationFrame(()=>{if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight})
   }catch(e){
@@ -212,15 +276,31 @@ export default function App(){
  {page!=='knowledge'&&<a className="link libraryLink" target="_blank" rel="noopener" href={url('knowledge',{course,chapter})}><Books/>知识库</a>}
  <button title="用户设置" onClick={()=>go(page==='settings'?'':'settings')}><Settings/></button></header>}
  <main className={rail?'withContext':''}>
+ {removal&&<ConfirmRemoval key={removal.stage} title={removal.all?(removal.stage===2?'再次确认清空历史':'清空历史'):'删除对话'}
+  names={removal.items.map(item=>item.name)} detail="仅删除选中的对话和问题记录。已经保存的个人推导可从历史入口继续打开。"
+  confirmLabel={removal.all?(removal.stage===1?'继续确认':'确认清空'):'确认删除'}
+  onClose={()=>Removal(null)} onConfirm={deleteConversations} busy={!!pending}/>}
  {show&&<aside className="history"><h3>对话历史</h3>
  <a className="link" href={url("knowledge-network")} target="_blank" rel="noopener">知识谱 ↗</a>
  {Object.entries(notebooks()).map(([id,record])=><button key={id} onClick={()=>{Notebook(record);Y(false)}}>
-  我的推导 · {record.data.topic} · {record.data.paths[record.pathIndex].title}</button>)}{past.map((a,i)=><button key={i} onClick={()=>{
- const k=a.course+'-'+a.chapter+':past-'+i
- if(!history[k])S(old=>({...old,[k]:a.chat}))
- select(a.course,a.chapter,k)
- }}>{courses[a.course].chapters[a.chapter]} · {a.chat.messages.at(-1)?.q||a.chat.draft||question}</button>)}
- {Object.keys(history).filter(k=>history[k].messages.length).map(k=>{const [c,h]=k.split(':')[0].split('-').map(Number);return <button key={k} onClick={()=>select(c,h,k)}>{history[k].messages.at(-1)?.q}</button>})}</aside>}
+  我的推导 · {record.data.topic} · {record.data.paths[record.pathIndex].title}</button>)}<div className="row wrap">
+  <SortMenu value={chatSort} onChange={value=>{ChatSort(value);saveSort("conversations",value)}} label="对话排序"/>
+  <button disabled={!!pending||!marked.length} onClick={()=>Removal({items:entries.filter(item=>marked.includes(item.id)),stage:1})}>删除所选</button>
+  <button disabled={!!pending||!entries.length} onClick={()=>Removal({items:entries,all:true,stage:1})}>清空历史</button>
+ </div>
+ <p role="status">{historyStatus}</p>
+ {sorted(entries,readUsage().conversations,chatSort).map(item=><div className="historyRow" key={item.id}>
+  <input type="checkbox" aria-label={'选择 '+item.name} checked={marked.includes(item.id)}
+   onChange={e=>Mark(old=>e.target.checked?[...old,item.id]:old.filter(id=>id!==item.id))}/>
+  <button disabled={!!pending} onClick={()=>{
+   if(item.legacy!=null){
+    const id=item.course+'-'+item.chapter+':past-'+item.legacy
+    if(!history[id])S(old=>({...old,[id]:item.chat}))
+    select(item.course,item.chapter,id)
+   }else select(item.course,item.chapter,item.id)
+  }}>{item.name}</button>
+  <button disabled={!!pending} aria-label={'删除对话 '+item.name} onClick={()=>Removal({items:[item],stage:1})}>删除</button>
+ </div>)}</aside>}
  {page==='settings'&&<Preferences store={store} warning={backupWarning} prefs={prefs} update={update}/>}
  {page==='knowledge-network'&&<NetworkPage params={params()} history={history} docs={store.docs} open={open}/>}
  {page==='knowledge'&&<Library go={go} course={course} chapter={chapter} store={store} open={open} study={select}/>}
@@ -231,7 +311,17 @@ export default function App(){
  <h3 id={'reply-'+i}><Atom className="avatar"/>{m.deep?'✦ 深度分析':'AI Tutor'}<span className="note">{m.live?'在线':'本地模拟'} · {m.model||'未配置'} · {levels[m.level]}{!m.deep&&m.style?' · '+modes[m.style]:''}</span></h3>
  <div className="note">{m.basis}{m.covered>0?' · 已核对 '+m.covered+' 份资料的引文':''}{m.retried?' · 已重新核对':''}</div>
  {m.once&&<details className="note"><summary>本次提示词</summary>{m.once}</details>}
- <Rich>{m.content}</Rich>
+ <div className="tutorAnswer"><Rich tutor>{m.content}</Rich></div>
+ {!!m.citationReview?.length&&<details className="note citationReview">
+  <summary>{m.citationReview.some(item=>item.status==='已移除')?'部分论述缺乏可核对出处 · 已移除未通过引文':'引文已自动复核修复'}</summary>
+  {m.citationReview.map(item=>{
+   const doc=store.docs.find(d=>d.id===item.docId&&documentVersion(d)===item.revision)
+   return <div className="row wrap" key={item.index}>
+    <span>引文 {item.index} · {item.status} · {item.reason}{item.page?' · 第 '+item.page+' 页':''}</span>
+    {doc?<button onClick={()=>open(doc,item.page-1)}>{doc.name} ↗</button>:item.docId?<span>{item.docName||'对应资料'}已失效</span>:null}
+   </div>
+  })}
+ </details>}
  {m.constructionNotice&&<p className="note" role="status">{m.constructionNotice}</p>}
  {m.construction&&<Construction key={m.id} recordId={m.id} data={m.construction} refs={m.references}
   docs={store.docs} open={open} ask={pending?null:step=>send(false,('请进一步解释「'+m.construction.topic+'」的这一推导步骤：'+step.goal+'。已知条件：'+step.conditions+'。所用公式：'+step.formula+'。为什么可以做这个变换？').slice(0,4000))}/>}

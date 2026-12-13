@@ -322,3 +322,20 @@ main:has(>.reader) .rail{display:none}
 .sourceQuote details{margin-block:8px 0}
 .sourceClip{overflow-x:auto}
 .sourceClip canvas{display:block;max-width:100%;height:auto;background:white}
+
+.removeDialog{position:fixed;inset:0;margin:auto;border:1px solid #d9dce7;border-radius:12px;padding:20px;width:min(470px,92vw);max-height:78vh;overflow:auto;background:Canvas;color:CanvasText}
+.removeDialog::backdrop{background:#17213c66}
+.removeDialog ul{max-height:24vh;overflow:auto;padding-inline-start:22px;overflow-wrap:anywhere}
+.removeDialog .row{justify-content:flex-end}
+.removeDialog .confirmRemoval{color:#a22a31;font-weight:600}
+.historyRow{display:flex;align-items:center;border-bottom:1px solid var(--line);gap:5px;padding:6px 0}
+.historyRow button:first-of-type{flex:1;min-width:0;overflow-wrap:anywhere}
+.historyRow button:last-child{font-size:12px;flex:none}
+.history .row{flex-wrap:wrap}
+.tutorAnswer .rich h1{font-size:1.45em;line-height:1.4;margin:1.1em 0 .5em}
+.tutorAnswer .rich h2{font-size:1.17em;line-height:1.5;margin:1.2em 0 .4em;border-bottom:1px solid var(--line);padding-bottom:.25em}
+.tutorAnswer .rich p{margin:.65em 0}
+.tutorAnswer .formulaBlock{margin:1em 0;overscroll-behavior-x:contain}
+.tutorAnswer .formulaBlock .katex-display{margin:.6em 0}
+.tutorAnswer .rich>:last-child{margin-bottom:0}
+.citationReview{margin:10px 0}

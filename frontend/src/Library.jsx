@@ -1,3 +1,5 @@
+import {clearUsage,readUsage,sorted,useEvent,savedSort,saveSort} from './usage'
+import {ConfirmRemoval,SortMenu} from './Manage'
 import {invalidateTasks,withOcrLock} from './batch.js'
 import {documents,protect} from './backup'
 import {BatchPanel,useBatch} from './Batch.jsx'
@@ -40,7 +42,7 @@ export function useDocuments(){
    if(!doc&&db)doc=await get(id,db).catch(()=>null)
    if(doc&&!reindex){D(old=>[...old.filter(d=>d.id!==id),doc]);U('已复用本地索引');return doc}
    const existing=doc
-   doc={id,file,course,chapter,type,name:file.name,revision:crypto.randomUUID()}
+   doc={id,file,course,chapter,type,name:file.name,createdAt:Date.now(),revision:crypto.randomUUID()}
    doc.pages=await indexFile(doc,(n,total)=>U("正在解析 "+n+" / "+total+" 页"))
    if(existing&&doc.pages.every(p=>p.status==='failed')){
     U('重新分析失败，已保留原有索引。'+summary(doc.pages))
@@ -68,26 +70,40 @@ export function useDocuments(){
   }catch(e){U('解析失败 · '+e.message)}
   finally{B(false)}
  }
- async function remove(doc){
+ async function remove(selection){
+  const targets=[...new Map(selection.map(doc=>[doc.id,doc])).values()]
+  if(!targets.length||targets.some(doc=>doc.src||!docs.includes(doc)))return false
+  const persisted=targets.filter(doc=>db&&!doc.temporary)
+  const ids=targets.map(doc=>doc.id)
   B(true)
+  let cleanupFailed=false
   try{
-   if(db&&!doc.temporary){
-    await withOcrLock(doc.id,async()=>{
-     await protect('删除前')
+   if(persisted.length){
+    const locked=persisted.map(doc=>doc.id).sort()
+    async function commit(i){
+     if(i<locked.length)return withOcrLock(locked[i],()=>commit(i+1))
+     await protect('删除讲义前')
      await db('readwrite',store=>new Promise((resolve,reject)=>{
       const tx=store.transaction
       tx.oncomplete=resolve
-      tx.onabort=()=>reject(Error('资料已变动，请重新打开'))
-      const request=store.get(doc.id)
-      request.onsuccess=()=>{
-       if(!request.result||documentVersion(request.result)!==documentVersion(doc)){tx.abort();return}
-       store.delete(doc.id)
+      tx.onabort=()=>reject(Error('有讲义已变化，删除操作已取消'))
+      for(const doc of persisted){
+       const request=store.get(doc.id)
+       request.onsuccess=()=>{
+        if(!request.result||documentVersion(request.result)!==documentVersion(doc)){tx.abort();return}
+        store.delete(doc.id)
+       }
       }
      }))
-     await invalidateTasks([doc.id]).catch(()=>{})
-    })
+     try{await invalidateTasks(locked)}catch{cleanupFailed=true}
+    }
+    await commit(0)
    }
-   D(old=>old.filter(d=>d.id!==doc.id));notify();U('已移除材料');return true
+   D(old=>old.filter(doc=>!ids.includes(doc.id)))
+   clearUsage('documents',ids)
+   notify()
+   U('已删除 '+ids.length+' 份讲义。历史摘录保留，原文链接已失效。'+(cleanupFailed?' OCR 任务清理失败。':''))
+   return true
   }catch(e){U('未删除 · '+e.message);return false}
   finally{B(false)}
  }
@@ -149,7 +165,8 @@ function PageEditor({doc,index,save,cancel}){
 export function Library({go,store,course,chapter}){
  const {docs,add,remove,status}=store
  const [query,Q]=useState(''),[filter,F]=useState(''),[type,T]=useState(''),[kind,K]=useState(types[0])
- const [target,H]=useState([course,chapter]),[confirm,C]=useState(false)
+ const [target,H]=useState([course,chapter]),[confirm,C]=useState(null)
+ const [selected,Select]=useState([]),[sort,Sort]=useState(()=>savedSort('documents'))
  const [panel,L]=useState(''),[dismiss,D]=useState('')
  const [sel,A]=useState(()=>({id:params().doc||'sample',i:Math.max(0,Number(params().p||2)-1),term:params().term||'',pos:Number(params().at)||0,len:Number(params().len)||0,revision:params().revision}))
  const [editing,Edit]=useState(null)
@@ -175,9 +192,13 @@ export function Library({go,store,course,chapter}){
   window.addEventListener('pointerdown',close)
   return ()=>{window.removeEventListener('keydown',close);window.removeEventListener('pointerdown',close)}
  },[panel])
- function toggle(name){L(panel===name?'':name);C(false)}
+ function toggle(name){L(panel===name?'':name);Select([])}
+ useEffect(()=>{
+  if(doc&&!stale)useEvent('documents',doc.id,'open',doc.createdAt||doc.file?.lastModified)
+ },[doc?.id,sel.serial,stale])
  function choose(d,i=0,term='',pos=0){
-  P(i);A({id:d.id,i,term,pos,serial:Date.now()});C(false);L('')
+  if(term)useEvent('documents',d.id,'search',d.createdAt||d.file?.lastModified)
+  P(i);A({id:d.id,i,term,pos,serial:Date.now()});C(null);L('')
   H([d.course,d.chapter])
   window.history.replaceState(window.history.state,'',readLink(d,i,term,pos))
  }
@@ -202,12 +223,25 @@ export function Library({go,store,course,chapter}){
    }}/>}
    {panel==='batch'&&<BatchPanel batch={batch} doc={p?doc:null} busy={busy} visit={index=>choose(doc,index)}/>}
    {panel==='files'&&<div id="materials"><strong>本地讲义</strong>
-   {docs.map(d=><div className="material" key={d.id}>
-   <button className={d===doc?'selected':''} onClick={()=>choose(d)}>{d.name}</button>
-   <div className="note">{courses[d.course].name} · {d.type} · {/\.pdf$/i.test(d.name)?summary(d.pages):d.pages.length+' 段'}</div>
-   {d===doc&&<>{!d.src&&<div className="row"><button disabled={busy} onClick={async()=>{D('');const next=await add(d.file,d.course,d.chapter,d.type,true);if(next)choose(next,Math.min(page,next.pages.length-1))}}>重新分析</button>
- <button disabled={busy} onClick={async()=>{if(confirm){if(await remove(d))choose(sampleDoc)}else C(true)}}>{confirm?'确认删除':'删除'}</button>{confirm&&<button onClick={()=>C(false)}>取消</button>}</div>}</>}
-   </div>)}</div>}
+   <div className="row wrap">
+    <SortMenu value={sort} onChange={value=>{Sort(value);saveSort("documents",value)}} label="讲义排序"/>
+    <button disabled={busy||!selected.length} onClick={()=>C(docs.filter(d=>selected.includes(d.id)&&!d.src))}>删除所选{selected.length?' · '+selected.length:''}</button>
+   </div>
+   {sorted(docs.map(d=>({id:d.id,name:d.name,added:d.createdAt||d.file?.lastModified,doc:d})),readUsage().documents,sort)
+     .map(({doc:d})=><div className="material" key={d.id}>
+    <div className="row">
+     {!d.src&&<input type="checkbox" aria-label={'选择 '+d.name} checked={selected.includes(d.id)} disabled={busy}
+      onChange={e=>Select(old=>e.target.checked?[...old,d.id]:old.filter(id=>id!==d.id))}/>}
+     <button className={d===doc?'selected':''} onClick={()=>choose(d)}>{d.name}</button>
+    </div>
+    <div className="note">{courses[d.course].name} · {d.type} · {/\.pdf$/i.test(d.name)?summary(d.pages):d.pages.length+' 段'}</div>
+    {!d.src&&<div className="row">
+     {d===doc&&<button disabled={busy} onClick={async()=>{D('');const next=await
+      add(d.file,d.course,d.chapter,d.type,true);if(next)choose(next,Math.min(page,next.pages.length-1))}}>重新分析</button>}
+     <button disabled={busy} aria-label={'删除 '+d.name} onClick={()=>C([d])}>删除</button>
+    </div>}
+   </div>)}
+   </div>}
    {panel==='upload'&&<div className="row wrap importBar"><select aria-label="导入至章节" value={c+'-'+h} onChange={e=>H(e.target.value.split('-').map(Number))}>{courses.flatMap((v,j)=>v.chapters.map((t,k)=><option key={j+'-'+k} value={j+'-'+k}>{v.name} · {t}</option>))}</select>
  <select aria-label="新材料类型" value={kind} onChange={e=>K(e.target.value)}>{types.map(t=><option key={t}>{t}</option>)}</select>
  <UploadField busy={busy} submit={async file=>{const d=await add(file,c,h,kind);if(d){Q('');T('');F('');D('');choose(d)}}}/>
@@ -221,7 +255,7 @@ export function Library({go,store,course,chapter}){
    {results.slice(0,shown).map(({d,i,term,pos,excerpt,adjacent,chunk,relevance,method})=><div className="resultRow" key={chunk?.fragmentId||d.id+':'+i}>
     <button onClick={()=>choose(d,i,term,pos)}><b>{d.name} · {locate(d,i)}{adjacent!=null&&" · 跨页命中"}</b>
     <small>{d.pages[i].corrected?'校对文本 · ':d.pages[i].ocr?'OCR 待校对 · ':''}{chunk?.chapter||courses[d.course].chapters[d.chapter]} · {d.type} · {relevance} · {method||'关键词'}</small>{excerpt}</button>
-    <a title="新标签页打开" href={readLink(d,i,term,pos)} target="_blank" rel="noopener">↗</a>
+    <a title="新标签页打开" onClick={()=>useEvent("documents",d.id,"search",d.createdAt||d.file?.lastModified)} href={readLink(d,i,term,pos)} target="_blank" rel="noopener">↗</a>
    </div>)}
    {shown<results.length&&<button onClick={()=>show(shown+60)}>显示更多结果</button>}</article>}</>}
    {panel==='info'&&p&&<div className="related">
@@ -239,6 +273,17 @@ export function Library({go,store,course,chapter}){
   </div>
  }
  return <section className="library">
+ {confirm?.length>0&&<ConfirmRemoval title="删除讲义" names={confirm.map(d=>d.name)}
+  detail="会删除所选原件、识别文本及索引。已有对话和个人推导保留，相关原文链接将标记失效。"
+  busy={busy} onClose={()=>C(null)} onConfirm={async()=>{
+   const targets=confirm
+   if(await remove(targets)){
+    const ids=targets.map(d=>d.id)
+    Select(old=>old.filter(id=>!ids.includes(id)));C(null);D('')
+    if(ids.includes(sel.id))choose(sampleDoc)
+   }else {C(null);D('')}
+  }}/>}
+
  {p?<Reader key={sel.id+':'+sel.serial+':'+doc.revision} doc={doc} start={sel.i} term={term} position={sel.pos} onPage={P} toolbar={toolbar} search={panel==='search'?query:term}/>:<>{toolbar()}<article>引用失效或资料尚未载入，请核对文档版本和页码。</article></>}
  </section>
 }

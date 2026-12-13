@@ -83,6 +83,13 @@ export function mergeLearning(old,added){
   if(!history.has(item.id))history.set(item.id,item)
  }
  const result={...added,...old}
+ if(old['pc-usage']||added['pc-usage']){
+  result['pc-usage']={version:1,sort:{...added['pc-usage']?.sort,...old['pc-usage']?.sort}}
+  if(!Object.keys(result['pc-usage'].sort).length)delete result['pc-usage'].sort
+  for(const type of ['documents','conversations']){
+   result['pc-usage'][type]={...added['pc-usage']?.[type],...old['pc-usage']?.[type]}
+  }
+ }
  if(old['pc-conversations']||added['pc-conversations']){
   result['pc-conversations']={...added['pc-conversations'],...old['pc-conversations']}
  }

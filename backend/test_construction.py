@@ -71,7 +71,7 @@ class ConstructionTests(unittest.TestCase):
                     citations=[dict(source="S1", quote="fabricated")], construction=example())
         repaired = deepcopy(data)
         repaired["citations"][0]["quote"] = "orthogonality relations"
-        complete.side_effect = [json.dumps(v, ensure_ascii=False) for v in (data, repaired)]
+        complete.side_effect = [json.dumps(data), '{"repairs":[{"index":1,"quote":"orthogonality relations"}]}']
         client = TestClient(app, base_url="http://localhost")
         result = client.post("/api/tutor", headers={"Origin":"http://localhost","X-Physics-Client":"workspace"},
                              json=dict(question="展开方波", construction=True, fragments=[
@@ -98,11 +98,12 @@ class PartialConstructionTests(unittest.TestCase):
     @patch("backend.app.complete", new_callable=AsyncMock)
     def test_valid_steps_and_citations_survive_invalid_optional_content(self, complete):
         first = self.example_with_invalid_appendix()
-        complete.side_effect = [json.dumps(first), "截断输出"]
+        complete.side_effect = [json.dumps(first), "{}", "{}"]
         result = self.call()
         self.assertEqual(result.status_code, 200, result.text)
         data = result.json()
-        self.assertIn("无法核对", data["construction_notice"])
+        self.assertIn("已省略", data["construction_notice"])
+        self.assertEqual(complete.await_count, 3)
         self.assertEqual(data["citations"], [{"fragmentId": "p3", "quote": "orthogonality relations"}])
         self.assertEqual(data["construction"]["paths"][0]["steps"][0]["citations"], [])
         self.assertEqual(data["construction"]["paths"][0]["steps"][1]["citations"], [1])
@@ -129,6 +130,7 @@ class PartialConstructionTests(unittest.TestCase):
         async def stream(*args):
             yield raw
         provider.return_value.stream = stream
+        provider.return_value.complete = AsyncMock(return_value="{}")
         response = self.call(stream=True)
         self.assertEqual(response.status_code, 200)
         result = json.loads(response.text.splitlines()[-1])

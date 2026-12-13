@@ -5,6 +5,7 @@ import {fixtures} from './pdf-fixtures.mjs'
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'})
 try{
  const {archive,inspectArchive}=await vite.ssrLoadModule('/src/archive.js')
+ const {readUsage,useEvent,sorted}=await vite.ssrLoadModule('/src/usage.js')
  const {mergeLearning}=await vite.ssrLoadModule('/src/backup.js')
  const bytes=fixtures().mixed
  const digest=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)))
@@ -12,7 +13,21 @@ try{
  const doc={id,type:'讲义',course:0,chapter:0,name:'混合讲义.pdf',revision:'v4',
   file:new File([bytes],'混合讲义.pdf'),pages:[
    {text:'质量',originalRaw:'乱码',corrected:true},{raw:'波动',text:'波动',ocr:true},{text:''},{text:'F=ma',formula:'F=ma'}]}
- const learning={'pc-questions':[{id:'a',q:'问题',sources:[{docId:id,i:3}]}],'pc-course0':'保留'}
+ const values=new Map()
+ globalThis.window={localStorage:{getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)}}
+ const now=Date.now()
+ for(let i=0;i<5;i++)useEvent('documents',id,'open',now-90*86400000,now-60*86400000)
+ useEvent('documents','other','search',now,now)
+ useEvent('conversations','active','turn',now,now)
+ const stats=readUsage()
+ assert.equal(stats.documents[id].events.open.count,5)
+ assert.equal(stats.conversations.active.events.turn.count,1)
+ const order=[{id,name:'Z'},{id:'other',name:'B'},{id:'legacy',name:'A'}]
+ assert.equal(sorted(order,stats.documents,'frequent',now)[0].id,'other')
+ assert.equal(sorted(order,stats.documents,'recent',now)[0].id,'other')
+ assert.equal(sorted(order,stats.documents,'added',now)[0].id,'other')
+ assert.equal(sorted(order,stats.documents,'name',now)[0].id,'legacy')
+ const learning={'pc-questions':[{id:'a',q:'问题',sources:[{docId:id,i:3}]}],'pc-course0':'保留','pc-usage':stats}
  const blob=await archive({docs:[doc],learning})
  const verified=await inspectArchive(blob)
  assert.deepEqual(verified.learning,learning)

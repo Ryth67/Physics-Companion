@@ -1,8 +1,9 @@
+import {validateUsage} from './usage'
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate'
 import {chunksFor} from './chunks'
 import {courses} from './data'
 
-export const keys=['pc-derivation-notes','pc-conversations','pc-past','pc-questions','pc-global',...courses.map((_,i)=>'pc-course'+i)]
+export const keys=['pc-usage','pc-derivation-notes','pc-conversations','pc-past','pc-questions','pc-global',...courses.map((_,i)=>'pc-course'+i)]
 const maxBytes=256*1024*1024
 const json=value=>strToU8(JSON.stringify(value))
 const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)))
@@ -11,7 +12,8 @@ function validateLearning(data){
  check(data&&typeof data==='object'&&!Array.isArray(data))
  for(const [key,value] of Object.entries(data)){
   check(keys.includes(key))
-  if(key==='pc-questions'){
+  if(key==='pc-usage')check(validateUsage(value))
+  else if(key==='pc-questions'){
    check(Array.isArray(value)&&value.every(m=>typeof m?.q==='string'&&typeof m.id==='string'&&
     (!m.sources||Array.isArray(m.sources)&&m.sources.every(s=>typeof s?.docId==='string'&&Number.isInteger(s.i)))))
   }else if(key==='pc-conversations'||key==='pc-past'){
@@ -43,7 +45,7 @@ export async function archive({docs,learning}){
  }
  const checksums={}
  for(const [path,bytes] of Object.entries(files))checksums[path]=await hash(bytes)
- files['manifest.json']=json({application:'Physics Companion',schema:1,version:'0.8.0',createdAt:Date.now(),count:docs.length,checksums})
+ files['manifest.json']=json({application:'Physics Companion',schema:1,version:'0.8.2',createdAt:Date.now(),count:docs.length,checksums})
  files['manifest.sha256']=json(await hash(files['manifest.json']))
  // STORE avoids compressing PDFs twice and permits a bounded restore.
  const bytes=zipSync(files,{level:0})

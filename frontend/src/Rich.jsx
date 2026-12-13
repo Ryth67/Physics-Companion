@@ -22,7 +22,7 @@ function match(source,start){
 }
 function math(token){
  const {body,display}=token
- const tag=display?'div':'span'
+ const tag=display&&!token.inline?'div':'span'
  let content
  try{content=katex.renderToString(body,{displayMode:display,trust:false,maxExpand:500,maxSize:20,strict:'ignore'})}
  catch{content='<code class="formulaFallback">'+escape(body)+'</code>'}
@@ -38,7 +38,11 @@ md.inline.ruler.before('escape','formula',(state,silent)=>{
   state.pos+=open.length
   return true
  }
- if(!silent)state.push('formula','',0).meta=m
+ if(!silent){
+  // Promote relations only in Tutor prose. Markdown handles code spans first.
+  const relation=/(?:=|\\(?:approx|equiv|propto|Rightarrow|simeq|begin|tag)\b)/.test(m.body)
+  state.push('formula','',0).meta={...m,inline:true,display:m.display||!!(state.env.tutor&&relation)}
+ }
  state.pos=m.end
  return true
 })
@@ -56,7 +60,7 @@ md.block.ruler.before('paragraph','formula_block',(state,start,end,silent)=>{
 },{alt:['paragraph','reference','blockquote','list']})
 md.renderer.rules.formula=(tokens,index)=>math(tokens[index].meta)
 
-export const renderRich=text=>md.render(String(text??'')).replace(/<pre>/g,'<pre><button type="button" data-copy>复制</button>')
+export const renderRich=(text,tutor=false)=>md.render(String(text??''),{tutor}).replace(/<pre>/g,'<pre><button type="button" data-copy>复制</button>')
 export function formulas(text){
  const found=[]
  for(const block of md.parse(String(text??''),{})){
@@ -80,9 +84,9 @@ export function renderLiteralMath(text){
  }
  return html+escape(text.slice(cursor))
 }
-export function Rich({children,streaming=false,compact=false,literalMath=false}){
+export function Rich({children,tutor=false,streaming=false,compact=false,literalMath=false}){
  // Render settled Markdown once. During streaming the original text stays stable.
- const html=useMemo(()=>streaming?'':literalMath?renderLiteralMath(String(children??'')):compact?md.renderInline(String(children)).replace(/<button[^>]*>复制<\/button>/g,''):renderRich(children),[children,streaming,compact,literalMath])
+ const html=useMemo(()=>streaming?'':literalMath?renderLiteralMath(String(children??'')):compact?md.renderInline(String(children)).replace(/<button[^>]*>复制<\/button>/g,''):renderRich(children,tutor),[children,tutor,streaming,compact,literalMath])
  async function copy(e){
   const button=e.target.closest('[data-copy]')
   if(!button)return
