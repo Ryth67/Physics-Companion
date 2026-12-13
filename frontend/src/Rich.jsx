@@ -64,9 +64,25 @@ export function formulas(text){
  }
  return found
 }
-export function Rich({children,streaming=false,compact=false}){
+export function renderLiteralMath(text){
+ let html='',cursor=0
+ for(let i=0;i<text.length;){
+  if(text.charCodeAt(i)===96){
+   const fence=text.slice(i).match(/^\x60+/)[0]
+   const end=text.indexOf(fence,i+fence.length)
+   if(end>=0){i=end+fence.length;continue}
+  }
+  const token=match(text,i)
+  if(token){
+   html+=escape(text.slice(cursor,i))+math(token)
+   cursor=i=token.end
+  }else i+=text[i]==='\\'?2:1
+ }
+ return html+escape(text.slice(cursor))
+}
+export function Rich({children,streaming=false,compact=false,literalMath=false}){
  // Render settled Markdown once. During streaming the original text stays stable.
- const html=useMemo(()=>streaming?'':compact?md.renderInline(String(children)).replace(/<button[^>]*>复制<\/button>/g,''):renderRich(children),[children,streaming,compact])
+ const html=useMemo(()=>streaming?'':literalMath?renderLiteralMath(String(children??'')):compact?md.renderInline(String(children)).replace(/<button[^>]*>复制<\/button>/g,''):renderRich(children),[children,streaming,compact,literalMath])
  async function copy(e){
   const button=e.target.closest('[data-copy]')
   if(!button)return

@@ -316,3 +316,9 @@ main:has(>.reader) .rail{display:none}
 .modelPlot input{display:inline-block;margin-left:12px;vertical-align:middle}
 .modelPlot label{font-size:13px}
 @media(max-width:620px){.pathComparison{grid-template-columns:1fr}}
+
+.sourceQuote{padding:12px 14px;margin:10px 0;background:var(--side);border-radius:8px;overflow-wrap:anywhere}
+.sourceQuoteText,.sourceQuote .rich{white-space:pre-wrap}
+.sourceQuote details{margin-block:8px 0}
+.sourceClip{overflow-x:auto}
+.sourceClip canvas{display:block;max-width:100%;height:auto;background:white}

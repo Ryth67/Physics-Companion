@@ -82,3 +82,55 @@ class ConstructionTests(unittest.TestCase):
         self.assertTrue(result.json()["retried"])
         self.assertEqual(result.json()["construction"]["paths"][0]["steps"][1]["citations"], [1])
         self.assertEqual(result.json()["citations"][0]["fragmentId"], "fragment")
+
+
+class PartialConstructionTests(unittest.TestCase):
+    def example_with_invalid_appendix(self):
+        plan = example()
+        plan["paths"][0]["steps"][0]["citations"] = [1]
+        plan["paths"][0]["steps"][1]["citations"] = [2]
+        plan["paths"][0]["relations"].append(dict(plan["paths"][0]["relations"][0], end=99))
+        plan["insights"] = [{"title": "缺字段的灵感"}]
+        return dict(answer="先用正交关系求系数。", basis="依据资料推导", construction=plan,
+                    citations=[dict(source="S1", quote="换过符号的假引文"),
+                               dict(source="S1", quote="orthogonality relations")])
+
+    @patch("backend.app.complete", new_callable=AsyncMock)
+    def test_valid_steps_and_citations_survive_invalid_optional_content(self, complete):
+        first = self.example_with_invalid_appendix()
+        complete.side_effect = [json.dumps(first), "截断输出"]
+        result = self.call()
+        self.assertEqual(result.status_code, 200, result.text)
+        data = result.json()
+        self.assertIn("无法核对", data["construction_notice"])
+        self.assertEqual(data["citations"], [{"fragmentId": "p3", "quote": "orthogonality relations"}])
+        self.assertEqual(data["construction"]["paths"][0]["steps"][0]["citations"], [])
+        self.assertEqual(data["construction"]["paths"][0]["steps"][1]["citations"], [1])
+        self.assertEqual(len(data["construction"]["paths"][0]["relations"]), 1)
+        self.assertEqual(data["construction"]["insights"], [])
+
+    @patch("backend.app.complete", new_callable=AsyncMock)
+    def test_invalid_main_path_is_rejected(self, complete):
+        value = self.example_with_invalid_appendix()
+        value["construction"]["paths"][0]["steps"].pop()
+        complete.return_value = json.dumps(value)
+        self.assertEqual(self.call().status_code, 422)
+
+    def call(self, stream=False):
+        client = TestClient(app, base_url="http://localhost")
+        return client.post("/api/tutor", headers={"Origin":"http://localhost","X-Physics-Client":"workspace"},
+                           json=dict(question="推导展开", construction=True, stream=stream, fragments=[
+                               dict(docId="doc", revision="v1", page=3, fragmentId="p3", offset=0, excerpt="orthogonality relations")
+                           ]))
+
+    @patch("backend.app.get_provider")
+    def test_stream_also_salvages(self, provider):
+        raw = json.dumps(self.example_with_invalid_appendix())
+        async def stream(*args):
+            yield raw
+        provider.return_value.stream = stream
+        response = self.call(stream=True)
+        self.assertEqual(response.status_code, 200)
+        result = json.loads(response.text.splitlines()[-1])
+        self.assertEqual(result["type"], "result")
+        self.assertTrue(result["construction_notice"])

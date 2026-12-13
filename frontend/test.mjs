@@ -10,7 +10,16 @@ import {DOMMatrix,Path2D,ImageData,createCanvas} from '@napi-rs/canvas'
 Object.assign(globalThis,{DOMMatrix,Path2D,ImageData})
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'})
 try {
- const {renderRich}=await vite.ssrLoadModule('/src/Rich.jsx')
+ const {renderRich,renderLiteralMath}=await vite.ssrLoadModule('/src/Rich.jsx')
+ assert.match(renderLiteralMath('a_b *原文* 源码 \\(\\frac{a}{b}\\)'),/a_b \*原文\* 源码/)
+ assert.match(renderLiteralMath('公式 $x^2$'),/katex-html/)
+ const {quoteBounds}=await vite.ssrLoadModule('/src/SourceQuote.jsx')
+ const clipViewport={width:600,height:800,convertToViewportRectangle:([a,b,c,d])=>[a,800-b,c,800-d]}
+ const item=(str,x,y)=>({str,transform:[14,0,0,14,x,y],width:str.length*6,height:14})
+ const items=[item('Formula E',100,720),item('−',172,720),item('p',180,725)]
+ assert.ok(quoteBounds(items,'Formula E−p',clipViewport).height>20)
+ assert.equal(quoteBounds(items,'Formula E+p',clipViewport),null)
+ assert.equal(quoteBounds([...items,...items],'Formula E−p',clipViewport),null)
  const {intensity,squareWave}=await vite.ssrLoadModule('/src/ModelPlot.jsx')
  const {toMarkdown}=await vite.ssrLoadModule('/src/Construction.jsx')
  assert.equal(intensity(0,.55,16,4),1)
@@ -347,7 +356,7 @@ $$\begin{matrix}\alpha&\beta\\1&2\end{matrix}$$`
  assert.ok(!calls[0].excerpt)
  await click('.editor .selected')
  await click('.send')
- assert.match(el('.workspace .evidence:last-child blockquote').textContent,/振动周期/)
+ assert.match(el('.workspace .evidence:last-child .sourceQuoteText').textContent,/振动周期/)
  assert.equal(calls[1].question,'改写提问')
  assert.ok(calls[1].fragments[0].excerpt.includes('振动周期'))
  await click('.deep')

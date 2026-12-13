@@ -171,6 +171,63 @@ def check_construction(raw, citations, raw_citations=()):
     return plan.model_dump()
 
 
+def recover_optional_fields(raw, citations, raw_citations, cite_map):
+    """Keep the mathematical steps. Omit optional material that cannot be checked."""
+    data = deepcopy(raw)
+    if not isinstance(data, dict) or not isinstance(data.get("paths"), list):
+        raise ValueError("缺少可读的推导路径")
+
+    labels = {}
+    for old_index, ref in enumerate(raw_citations, 1):
+        if isinstance(ref, dict) and isinstance(ref.get("source"), str):
+            labels.setdefault(ref["source"], []).append(old_index)
+
+    def repair_refs(item):
+        if not isinstance(item, dict):
+            return
+        original = item.get("citations")
+        indices = []
+        for ref in original if isinstance(original, list) else []:
+            if isinstance(ref, str) and ref.isascii() and ref.isdecimal() and len(ref) <= 2:
+                ref = int(ref)
+            elif isinstance(ref, str):
+                matches = labels.get(ref, [])
+                ref = matches[0] if len(matches) == 1 else None
+            if type(ref) is int and ref in cite_map and cite_map[ref] not in indices:
+                indices.append(cite_map[ref])
+        item["citations"] = indices[:4]
+
+    extras = []
+    for path in data["paths"]:
+        if not isinstance(path, dict):
+            raise ValueError("缺少可读的推导路径")
+        for step in path.get("steps", []) if isinstance(path.get("steps"), list) else []:
+            if isinstance(step, dict):
+                repair_refs(step)
+                if not isinstance(step.get("model"), str) or step["model"] not in MODEL_IDS:
+                    step["model"] = None
+        extras.append((path, "relations", path.get("relations")))
+        path["relations"] = []
+    for key in ("cross_relations", "insights"):
+        extras.append((data, key, data.get(key)))
+        data[key] = []
+    if not isinstance(data.get("model"), str) or data["model"] not in MODEL_IDS:
+        data["model"] = "none"
+
+    verified = check_construction(data, citations)
+    for parent, key, items in extras:
+        if not isinstance(items, list):
+            continue
+        for item in items[:12]:
+            repair_refs(item)
+            parent[key].append(item)
+            try:
+                verified = check_construction(data, citations)
+            except ValueError:
+                parent[key].pop()
+    return verified
+
+
 PROMPT = """
 这是用户主动请求的结构化专题。answer 只写简短的研究目标或结论。
 JSON 添加 construction，字段 topic、paths、recommended（从 1 起）、recommendation、insights、model、cross_relations（可选，最多 4 条）。

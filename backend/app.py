@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Literal
 
 from .verification import review
-from .construction import check_construction, PROMPT as CONSTRUCTION_PROMPT
+from .construction import check_construction, recover_optional_fields, PROMPT as CONSTRUCTION_PROMPT
 from .ocr import page_ocr
 from .providers import ChatOptions, ProviderError, get_provider
 from fastapi import FastAPI, HTTPException, Request
@@ -153,6 +153,44 @@ def issues(result, job):
         errors.append("核对回复力负号与坐标约定")
     return errors
 
+async def salvage_construction(result, job):
+    if not job.construction or not isinstance(result, dict):
+        return None
+    answer = result.get("answer")
+    if not isinstance(answer, str) or not answer.strip():
+        return None
+    if INLINE_SOURCE.search(answer) or answer.count("$") % 2:
+        # The summary is optional here. The validated derivation retains its content.
+        answer = "分步推导见下方工作台。"
+    raw_citations = result.get("citations")
+    raw_citations = raw_citations if isinstance(raw_citations, list) else []
+    citations, entries, cite_map = [], [], {}
+    for i, item in enumerate(raw_citations, 1):
+        if len(entries) == 8:
+            break
+        if not isinstance(item, dict):
+            continue
+        entry = {key: item.get(key) for key in ("source", "quote")}
+        try:
+            checked = checked_citations({"citations": [entry]}, job)[0]
+        except ValueError:
+            continue
+        citations.append(checked)
+        entries.append(entry)
+        cite_map[i] = len(entries)
+    try:
+        plan = recover_optional_fields(result.get("construction"), citations, raw_citations, cite_map)
+    except ValueError:
+        return None
+    clean = {
+        "answer": answer, "citations": entries, "quote": "", "_construction": plan,
+        "basis": "依据资料推导" if citations and result.get("basis") == "依据资料推导" else "补充知识",
+        "_construction_notice": "已保留推导。无法核对的引文或不合规的附加内容已省略，请结合原页核对。",
+    }
+    await review(clean, job, 1)
+    return answer_result(clean, 1, job)
+
+
 async def complete(model, messages):
     try:
         return await get_provider().complete(messages, ChatOptions(model=model))
@@ -175,6 +213,7 @@ def partial_answer(raw):
 
 async def stream_answer(job, messages, provider):
     try:
+        previous = None
         for attempt in range(2):
             parts = []
             preview = ""
@@ -192,7 +231,12 @@ async def stream_answer(job, messages, provider):
                 return
             if attempt == 0:
                 yield event("preview", answer="")
+                previous = result
                 retry(messages, raw, errors)
+        recovered = await salvage_construction(result, job) or await salvage_construction(previous, job)
+        if recovered:
+            yield event("result", **recovered)
+            return
         yield event("error", detail="自动复核未通过：" + "；".join(errors))
     except ProviderError as error:
         yield event("error", detail=str(error))
@@ -223,7 +267,7 @@ def answer_result(result, attempt, job):
             fields = {k: note.get(k) for k in ("formula", "symbols", "conditions")}
             if all(isinstance(v, str) and len(v) <= 400 for v in fields.values()) and fields["formula"]:
                 formula_notes.append(fields)
-    return {"construction": result.get("_construction") if job.construction else None, "formula_notes": formula_notes, "suggestions": suggestions[:3], "citations": checked_citations(result, job), "answer": result["answer"], "quote": result.get("quote", ""),
+    return {"construction": result.get("_construction") if job.construction else None, "construction_notice": result.get("_construction_notice"), "formula_notes": formula_notes, "suggestions": suggestions[:3], "citations": checked_citations(result, job), "answer": result["answer"], "quote": result.get("quote", ""),
             "basis": "依据资料推导" if result.get("basis") == "依据资料推导" else "补充知识",
             "checks": result.get("_verified", []), "retried": bool(attempt)}
 
@@ -290,13 +334,19 @@ async def tutor(job:Job,request:Request):
         return StreamingResponse(stream_answer(job, messages, provider),
                                  media_type="application/x-ndjson",
                                  headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+    previous = None
     for attempt in range(2):
         raw = await complete(job.model, messages)
         result = parse_answer(raw)
         errors = issues(result, job) or await review(result, job, attempt)
         if not errors:
             return answer_result(result, attempt, job)
-        retry(messages, raw, errors)
+        if attempt == 0:
+            previous = result
+            retry(messages, raw, errors)
+    recovered = await salvage_construction(result, job) or await salvage_construction(previous, job)
+    if recovered:
+        return recovered
     raise HTTPException(422, "自动复核未通过：" + "；".join(errors))
 
 

@@ -1,3 +1,4 @@
+import {SourceQuote} from './SourceQuote'
 import React,{useEffect,useState} from 'react'
 import {courses,question,sampleDoc} from './data'
 import {Rich,formulas} from './Rich'
@@ -66,7 +67,7 @@ export function Context({chat,docs,open,close}){
   {!!refs.length&&<><h4>讲义引文</h4>{refs.slice(0,5).map(({doc,ref,page},i)=><details key={i}>
    <summary>{doc.name} · {locate(doc,ref.page-1)}</summary>
    <p>{ref.chapter||page.title}</p>
-   <blockquote>{ref.quote}</blockquote>
+   <SourceQuote doc={doc} index={ref.page-1} quote={ref.quote} open={open}/>
    {page.condition&&<p>{page.condition}</p>}
    <button onClick={()=>open(doc,ref.page-1,ref.quote)}>打开原页</button>
   </details>)}</>}

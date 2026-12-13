@@ -1,3 +1,4 @@
+import {SourceQuote} from './SourceQuote'
 import React,{useState} from 'react'
 import {Rich} from './Rich'
 import {currentSource} from './tutor'
@@ -98,7 +99,7 @@ function Evidence({numbers,refs,docs,open}){
   if(!ref?.quote)return null
   const doc=currentSource(docs,ref)
   return <li key={n}>{doc?<button onClick={()=>open(doc,ref.page-1,ref.quote)}>{doc.name} · {locate(doc,ref.page-1)}</button>:<span>讲义版本已更新或资料已移除</span>}
-   <blockquote><strong>{ref.origin||'讲义原文'}</strong> · {ref.quote}</blockquote></li>
+   <SourceQuote doc={doc} index={ref.page-1} quote={ref.quote} open={open} label={ref.origin||'讲义原文'}/></li>
  })}</ul>
 }
 

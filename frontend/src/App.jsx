@@ -1,3 +1,4 @@
+import {SourceQuote} from './SourceQuote'
 import Construction,{notebooks} from './Construction'
 import {Backups,useSchedule} from './Backups'
 import React,{useEffect,useRef,useState} from 'react'
@@ -187,7 +188,7 @@ export default function App(){
    const primary=references[0]
    const renderedFormulas=formulas(result.answer)
    const formulaNotes=(result.formula_notes||[]).filter(n=>renderedFormulas.includes(n.formula))
-   Object.assign(message,{construction:result.construction,formulaNotes,content:result.answer,suggestions:result.suggestions,checks:result.checks,basis:prefs.live&&!references.some(r=>r.quote)?'无讲义依据 · 模型知识':result.basis,retried:result.retried,references,
+   Object.assign(message,{construction:result.construction,constructionNotice:result.construction_notice,formulaNotes,content:result.answer,suggestions:result.suggestions,checks:result.checks,basis:prefs.live&&!references.some(r=>r.quote)?'无讲义依据 · 模型知识':result.basis,retried:result.retried,references,
     covered:new Set(references.filter(ref=>ref.quote).map(ref=>ref.docId)).size,docId:primary?.docId,i:primary?primary.page-1:undefined,revision:primary?.revision})
    remember(message)
    patch({draft:'',once:null,attachment:null,revision:null,page:null,pinned:null,selection:null,messages:[...turns,message]})
@@ -231,6 +232,7 @@ export default function App(){
  <div className="note">{m.basis}{m.covered>0?' · 已核对 '+m.covered+' 份资料的引文':''}{m.retried?' · 已重新核对':''}</div>
  {m.once&&<details className="note"><summary>本次提示词</summary>{m.once}</details>}
  <Rich>{m.content}</Rich>
+ {m.constructionNotice&&<p className="note" role="status">{m.constructionNotice}</p>}
  {m.construction&&<Construction key={m.id} recordId={m.id} data={m.construction} refs={m.references}
   docs={store.docs} open={open} ask={pending?null:step=>send(false,('请进一步解释「'+m.construction.topic+'」的这一推导步骤：'+step.goal+'。已知条件：'+step.conditions+'。所用公式：'+step.formula+'。为什么可以做这个变换？').slice(0,4000))}/>}
  {m.checks?.length>0&&<details className="note mathChecks">
@@ -242,10 +244,10 @@ export default function App(){
   const doc=currentSource(store.docs,ref)
   if(!doc)return <p className="note" key={index}>引用已失效 · 文档已更新或删除</p>
   return <div key={index} className="evidence">
-   {ref.quote?<blockquote><b>{doc.pages[ref.page-1].corrected?'校对文本':doc.pages[ref.page-1].ocr?'OCR 转录 · 待核对':'讲义原文'}</b>　{ref.quote}</blockquote>:<div className="note">相关检索结果 · 未逐字引用</div>}
+   {ref.quote?<SourceQuote doc={doc} index={ref.page-1} quote={ref.quote} open={open} label={doc.pages[ref.page-1].corrected?'校对文本':doc.pages[ref.page-1].ocr?'OCR 转录 · 待核对':'讲义原文'}/>:<div className="note">相关检索结果 · 未逐字引用</div>}
    <Citation doc={doc} i={ref.page-1} open={open} term={ref.quote}/>
    <details className="note"><summary>核对原始片段</summary>
-    <p>{ref.excerpt}</p><code>版本 {ref.revision} · 片段 {ref.fragmentId}</code>
+    <div className="sourceQuoteText">{ref.excerpt}</div><code>版本 {ref.revision} · 片段 {ref.fragmentId}</code>
    </details>
   </div>
  })}
