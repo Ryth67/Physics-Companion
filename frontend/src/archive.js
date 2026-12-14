@@ -4,22 +4,32 @@ import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate'
 import {chunksFor} from './chunks'
 import {courses} from './data'
 
-export const keys=['pc-usage','pc-derivation-notes','pc-conversations','pc-past','pc-questions','pc-global',...courses.map((_,i)=>'pc-course'+i)]
+export const keys=['pc-reading','pc-usage','pc-derivation-notes','pc-conversations','pc-past','pc-questions','pc-global',...courses.map((_,i)=>'pc-course'+i)]
 const maxBytes=256*1024*1024
 const json=value=>strToU8(JSON.stringify(value))
 const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)))
 const check=(value,message='备份不完整或已损坏')=>{if(!value)throw Error(message)}
+function validLesson(m){
+ const l=m.learning
+ return l===undefined||(
+  typeof m.id==='string'&&m.id.length>0&&typeof l?.goal==='string'&&typeof l.mode==='string'&&
+  typeof l.session==='string'&&Number.isInteger(l.remaining)&&l.remaining>=0&&l.remaining<=8&&
+  ['asked','question','skill','gap','next','evidence','domain','focus','topic','chapter','scope','pageKey'].every(k=>l[k]===undefined||typeof l[k]==='string')&&
+  (!l.evidence||m.q.includes(l.evidence)))
+}
 function validateLearning(data){
  check(data&&typeof data==='object'&&!Array.isArray(data))
  for(const [key,value] of Object.entries(data)){
   check(keys.includes(key))
-  if(key==='pc-usage')check(validateUsage(value))
+  if(key==='pc-reading')check(typeof value?.attachment==='string'&&typeof value.revision==='string'&&
+   Number.isInteger(value.page)&&value.page>=0&&Number.isFinite(value.fraction)&&value.fraction>=0&&value.fraction<=1)
+  else if(key==='pc-usage')check(validateUsage(value))
   else if(key==='pc-questions'){
    check(Array.isArray(value)&&value.every(m=>typeof m?.q==='string'&&typeof m.id==='string'&&
     (!m.sources||Array.isArray(m.sources)&&m.sources.every(s=>typeof s?.docId==='string'&&Number.isInteger(s.i)))))
   }else if(key==='pc-conversations'||key==='pc-past'){
    const validate=chat=>chat&&typeof chat.draft==='string'&&Array.isArray(chat.messages)&&chat.messages.every(m=>
-    typeof m?.q==='string'&&typeof m.content==='string'&&Array.isArray(m.references)&&
+    typeof m?.q==='string'&&validLesson(m)&&typeof m.content==='string'&&Array.isArray(m.references)&&
     m.references.every(r=>typeof r?.docId==='string'&&Number.isInteger(r.page)&&typeof r.excerpt==='string'&&typeof r.fragmentId==='string')&&
     (!m.suggestions||Array.isArray(m.suggestions)&&m.suggestions.every(s=>typeof s==='string'))&&
     (!m.checks||Array.isArray(m.checks)&&m.checks.every(c=>typeof c?.status==='string'&&typeof c.expression==='string'&&typeof c.detail==='string'&&typeof c.kind==='string')))
@@ -46,7 +56,7 @@ export async function archive({docs,learning}){
  }
  const checksums={}
  for(const [path,bytes] of Object.entries(files))checksums[path]=await hash(bytes)
- files['manifest.json']=json({application:'Physics Companion',schema:1,version:'0.9.2',createdAt:Date.now(),count:docs.length,checksums})
+ files['manifest.json']=json({application:'Physics Companion',schema:1,version:'0.9.3',createdAt:Date.now(),count:docs.length,checksums})
  files['manifest.sha256']=json(await hash(files['manifest.json']))
  // STORE avoids compressing PDFs twice and permits a bounded restore.
  const bytes=zipSync(files,{level:0})

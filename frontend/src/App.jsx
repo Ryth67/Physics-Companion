@@ -1,3 +1,6 @@
+import {bookmark,lectureAt,promptChoices,studyContext,validReading} from './lecture'
+import {learningPlan,recordTurn,studyIndex} from './adaptive'
+import LearningRecords from './LearningRecords'
 import {questionContext} from './contextBuilder'
 import {reviewEnabled,reviewKey} from './classification'
 import {ConfirmRemoval,SortMenu} from './Manage'
@@ -11,13 +14,24 @@ import 'katex/dist/katex.min.css'
 import './style.css'
 import {courses,modes,levels,question} from './data'
 import {Editor,PromptSettings,preferences} from './Prompts'
-import {currentSource,resolveCitations,buildInstruction,localAnswer,requestAI} from './tutor'
+import {quotePosition,currentSource,resolveCitations,buildInstruction,localAnswer,requestAI} from './tutor'
 import {Context,remember,saved,save} from './Context'
 import {url,params,documentVersion} from './search'
 import {locate,recognizeAttachment} from './documents'
 import {Library,useDocuments} from './Library'
 import Reader,{Citation} from './Reader'
 import {Rich,formulas} from './Rich'
+
+function PromptRow({docs,locator,history,course,chapter,latest,live,ask}){
+ const lecture=lectureAt(docs,locator)
+ if(locator&&!lecture)return null
+ const questions=promptChoices({lecture,history,course,chapter,latest,live})
+ if(!questions.length)return null
+ return <div className="promptRow" role="group" aria-label="推荐问题">
+  {questions.map(q=><button key={q} type="button" title={q} onMouseDown={e=>e.preventDefault()}
+   onClick={()=>ask(q,lecture)}>{q.includes('$')?<Rich compact literalMath>{q}</Rich>:<span>{q}</span>}</button>)}
+ </div>
+}
 
 function NetworkPage({params,history,docs,open,ask}){
  const records=new Map(Object.values(notebooks()).map(record=>[record.id,record]))
@@ -116,7 +130,17 @@ export default function App(){
    selection:initial.length?{offset:Number(initial.start),length:Number(initial.length)}:null}}
  }),[past,Past]=useState(()=>saved('past',[])),[show,Y]=useState(false)
  const [chatSort,ChatSort]=useState(()=>savedSort('conversations')),[marked,Mark]=useState([]),[removal,Removal]=useState(null),[historyStatus,HistoryStatus]=useState('')
- const focus=useRef(),scroll=useRef(),input=useRef(),attachment=useRef(),store=useDocuments()
+ const reading=useRef(),focus=useRef(),scroll=useRef(),input=useRef(),attachment=useRef(),store=useDocuments()
+ const [recentPage,RecentPage]=useState(()=>saved('reading',null))
+ const [view,View]=useState(null)
+ const launch=useRef(null)
+ function track(loc){
+  const point=bookmark(loc)
+  save('reading',point)
+  RecentPage(point)
+  View({...loc,key})
+  reading.current={...loc,key}
+ }
  const key=conversation
  const chat=history[key]??{messages:[],draft:''}
  const home=!chat.messages.length&&!pending
@@ -151,7 +175,7 @@ export default function App(){
   P(to);R(null);Y(false)
  }
  function select(c,h,id=c+'-'+h){if(abort.current)return;useEvent('conversations',id,'open');Conversation(id);C(c);H(h);Image(null);EditTurn(false);E('');go('')}
- function open(doc,i,term=""){useEvent('documents',doc.id,'open',doc.createdAt||doc.file?.lastModified);R(previous=>({doc,start:i,term,request:(previous?.request??0)+1}))}
+ function open(doc,i,term="",position=0){useEvent('documents',doc.id,'open',doc.createdAt||doc.file?.lastModified);R(previous=>({doc,start:i,term,position,request:(previous?.request??0)+1}))}
  function reset(replacement={lesson:false,messages:[],draft:'',once:null,attachment:null,hit:null,revision:null,page:null,pinned:null,selection:null}){
   J(false)
   Image(null);E('');toggleRail(false);EditTurn(false)
@@ -168,7 +192,8 @@ export default function App(){
  ]
  useEffect(()=>{
   function sync(e){
-   if(e.key==='pc-conversations'){
+   if(e.key==='pc-reading')RecentPage(saved('reading',null))
+   else if(e.key==='pc-conversations'){
     const current=saved('conversations',{})
     committed.current=current
     S(current)
@@ -212,13 +237,41 @@ export default function App(){
   }
   Mark([]);Removal(null);HistoryStatus('已删除所选对话，个人推导已保留。')
  }
+ const readerLoc=view?.key===key&&view.attachment===reader?.doc.id?view:null
+ const activePage=validReading(store.docs,recentPage)
+ const resume=home&&activePage&&(!initial.course||activePage.course===course&&activePage.chapter===chapter)?recentPage:null
+ const currentRead=reading.current?.key===key?reading.current:null
+ const locator=chat.attachment?{...chat,page:chat.page??0}:currentRead||latest?.location||resume
+ const allowSuggestions=store.ready&&!pending&&!image&&!editing&&!editTurn&&!chat.draft&&!chat.once&&!error&&
+  !reader&&!page&&!latest?.construction&&(!latest?.learning||latest.learning.done)
+ const promptRow=loc=><PromptRow docs={store.docs} locator={loc} history={history} course={course} chapter={chapter}
+  latest={loc&&loc!==latest?.location?null:latest} live={prefs.live} ask={askSuggestion}/>
  const last=latest?.q||''
  function askStep(step,position){
   Notebook(null)
   if(page)go('')
   send(false,step.question||'为什么这一步可以这样处理？'+step.goal,false,false,position)
  }
- async function send(deep=false,explicit='',retry=false,construction=false,position){
+ function askSuggestion(q,lecture){
+  if(abort.current||!store.ready)return
+  if(lecture&&!validReading(store.docs,lecture.target))return
+  if(page==='knowledge'||reader||lecture&&home&&(lecture.course!==course||lecture.courseChapter!==chapter)){
+   // An explicit click is the only trigger. Never auto-submit a persisted draft or a URL.
+   const next=lecture.course+'-'+lecture.courseChapter+':'+crypto.randomUUID()
+   launch.current={key:next,q}
+   S(old=>({...old,[next]:{draft:q,messages:[],...lecture.target}}))
+   select(lecture.course,lecture.courseChapter,next)
+   return
+  }
+  send(false,q,false,false,null,lecture?.target)
+ }
+ useEffect(()=>{
+  if(launch.current?.key!==key)return
+  const {q}=launch.current
+  launch.current=null
+  send(false,q)
+ },[key])
+ async function send(deep=false,explicit='',retry=false,construction=false,position,suggested){
   const q=explicit||chat.draft.trim()||(deep?last:'')
   if(!store.ready){E("正在载入本地讲义，请稍后发送");return}
   if(!q||abort.current||editing||image?.busy)return
@@ -227,23 +280,42 @@ export default function App(){
   const turns=retry||editTurn&&!explicit?chat.messages.slice(0,-1):chat.messages
   const previous=turns.at(-1)
   const active=position?{...position,explicit:true}:focus.current?.key===key&&turns.some(t=>t.id===focus.current.recordId&&t.construction===focus.current.data)?focus.current:null
-  const context=questionContext(docs,{...chat,course,chapter,messages:turns,deep:construction||deep,repeat:deep&&!chat.draft.trim()},q,active)
+  const turnId=crypto.randomUUID()
+  const location=suggested||(retry&&!chat.attachment?latest?.location:null)
+  const pinned=location||chat.attachment&&chat
+  const selectedLecture=lectureAt(docs,pinned)
+  const plan=prefs.live&&!construction&&!position&&!(deep&&!chat.draft.trim())?
+   learningPlan(q,turns,history,selectedLecture?.course??course,style,turnId,selectedLecture):null
+  const learningGoal=plan&&[plan.continuing&&plan.goal,plan.focus,plan.question].filter(Boolean).join(' ')
+  const reuse=plan?.continuing||!!(plan&&/这一章|本章|这道题|这段|这一段|这个公式|当前|这份讲义/.test(q))||!!(construction&&previous?.q===q)
+  const context=questionContext(docs,{...chat,...location,reading:currentRead||resume,course,chapter,level,messages:turns,deep,construction,reuse,learningGoal,teaching:!!plan&&!plan.domain,repeat:deep&&!chat.draft.trim()},q,active)
   const {source,follow}=context
-  const expected=chat.revision
-  if(context.invalid&&chat.attachment){E('定位已失效，请重新选择资料');return}
-  if(chat.attachment&&!source.d){
+  const expected=pinned?.revision
+  if(context.invalid&&(chat.attachment||location)){E('定位已失效，请重新选择资料');return}
+  if(pinned&&!source.d){
    E('资料已移除或所选页没有可提取文本，请检查页码与解析状态')
    return
   }
-  if(chat.attachment&&expected&&source.d&&documentVersion(source.d)!==expected){
+  if(pinned&&expected&&source.d&&documentVersion(source.d)!==expected){
    E('引用已失效，请重新选择资料或新建对话')
    return
   }
+  const lecture=selectedLecture||lectureAt(docs,context.location)
+  const profile=lecture&&studyIndex(history).get(lecture.scope)
+  if(plan&&!plan.continuing){
+   plan.courseChapter=chapter
+   if(!lecture&&!plan.focus){
+    const goal=q.replace(/\d+\s*(分钟|min)/ig,'').trim()
+    plan.scope=JSON.stringify(['goal',course,chapter,plan.domain,goal.slice(0,160)])
+   }
+  }
+  if(plan&&!plan.continuing&&lecture)Object.assign(plan,{scope:lecture.scope,pageKey:lecture.pageKey,chapter:lecture.chapter,topic:lecture.topic,
+   course:lecture.course,courseChapter:lecture.courseChapter,domain:lecture.domain||plan.domain})
   const model=deep?prefs.advanced:prefs.normal
-  const message={id:crypto.randomUUID(),format,q,deep,style,level,model:model||(prefs.live?'后端默认':'deepseek-chat'),docId:source.d?.id,i:source.i,repeat:deep&&!explicit&&!chat.draft.trim(),step:chat.messages.filter(m=>m.style===2&&!m.deep).length,live:prefs.live}
+  const message={id:turnId,format,q,deep,style,level,model:model||(prefs.live?'后端默认':'deepseek-chat'),docId:source.d?.id,i:source.i,repeat:deep&&!explicit&&!chat.draft.trim(),step:chat.messages.filter(m=>m.style===2&&!m.deep).length,live:prefs.live}
   const once=retry?latest?.once:explicit?null:chat.once||(!chat.draft.trim()&&deep?chat.messages.at(-1)?.once:null)
   message.once=once
-  const instruction=[buildInstruction(message),context.instruction,source.fragments.some(f=>store.evidence.get(f.docId)?.[f.page-1]?.status==='识别存疑')?'识别存疑，涉及公式时说明不确定性，不得将推测作为原文。':'',image?.text?'用户图片的本机 OCR 转录，字符可能有误：\n'+image.text.slice(0,2000):'',source.fragments.some(f=>docs.find(d=>d.id===f.docId)?.pages[f.page-1].corrected)?'部分片段为用户校对转录，请核对符号，不得声称已验证原始图像。':'',follow&&!previous.live?'上一问：'+previous.q.slice(0,350)+'\n上一答：'+previous.content.slice(0,550):'',once?'':preferences(course),'若有冲突，单次要求优先于课程偏好，课程偏好优先于全局偏好。'].filter(Boolean).join('\n').slice(0,8000)
+  const instruction=[buildInstruction(plan?{...message,style:0}:message),studyContext(lecture,profile),plan?.instruction,context.instruction,source.fragments.some(f=>store.evidence.get(f.docId)?.[f.page-1]?.status==='识别存疑')?'识别存疑，涉及公式时说明不确定性，不得将推测作为原文。':'',image?.text?'用户图片的本机 OCR 转录，字符可能有误：\n'+image.text.slice(0,2000):'',source.fragments.some(f=>docs.find(d=>d.id===f.docId)?.pages[f.page-1].corrected)?'部分片段为用户校对转录，请核对符号，不得声称已验证原始图像。':'',follow&&!previous.live?'上一问：'+previous.q.slice(0,350)+'\n上一答：'+previous.content.slice(0,550):'',once?'':preferences(course),'若有冲突，单次要求优先于课程偏好，课程偏好优先于全局偏好。'].filter(Boolean).join('\n').slice(0,8000)
   message.preferences=once||preferences(course)
   E('');Preview('')
   const controller=new AbortController()
@@ -256,7 +328,7 @@ export default function App(){
     {role:'assistant',content:turn.content.slice(0,4000)}
    ])
    const result=prefs.live?await requestAI({model,history,question:once||q,fragments:source.fragments,instruction,
-    construction,derivation:/推导|证明/.test(q)&&![1,2,4].includes(style)},text=>{
+    construction,coaching:plan?.action,derivation:!plan&&/推导|证明/.test(q)&&![1,2,4].includes(style)},text=>{
     const node=scroll.current
     const nearBottom=node&&node.scrollHeight-node.scrollTop-node.clientHeight<120
     Preview(text)
@@ -268,9 +340,19 @@ export default function App(){
    const primary=references[0]
    const renderedFormulas=formulas(result.answer)
    const formulaNotes=(result.formula_notes||[]).filter(n=>renderedFormulas.includes(n.formula))
-   Object.assign(message,{construction:result.construction,constructionNotice:result.construction_notice,citationReview:result.citation_review?.map(item=>({...item,docName:docs.find(doc=>doc.id===item.docId)?.name})),formulaNotes,content:result.answer,suggestions:result.suggestions,checks:result.checks,basis:prefs.live&&!references.some(r=>r.quote)?'无讲义依据 · 模型知识':result.basis,retried:result.retried,references,
+   if(plan){
+    plan.domain??=source.d?.classification?.primary
+    message.learning=recordTurn(plan,result,q)
+   }
+   if(!plan&&lecture&&prefs.live&&!construction&&!message.repeat){
+    message.learning={session:turnId,action:'study',mode:'问答',goal:q.slice(0,350),course:lecture.course,
+     courseChapter:lecture.courseChapter,domain:lecture.domain,topic:lecture.topic,chapter:lecture.chapter,
+     scope:lecture.scope,pageKey:lecture.pageKey,at:Date.now(),remaining:0,done:true}
+   }
+   Object.assign(message,{location:context.location,stepLocation:context.stepLocation,construction:result.construction,constructionNotice:result.construction_notice,citationReview:result.citation_review?.map(item=>({...item,docName:docs.find(doc=>doc.id===item.docId)?.name})),formulaNotes,content:result.answer,suggestions:plan?[]:result.suggestions,checks:result.checks,basis:prefs.live&&!references.some(r=>r.quote)?'无讲义依据 · 模型知识':result.basis,retried:result.retried,references,
     covered:new Set(references.filter(ref=>ref.quote).map(ref=>ref.docId)).size,docId:primary?.docId,i:primary?primary.page-1:undefined,revision:primary?.revision})
    if(message.construction||!follow&&!position)focus.current=null
+   reading.current=null
    remember(message)
    useEvent('conversations',key,'turn',chat.createdAt)
    for(const id of new Set(references.filter(ref=>ref.quote).map(ref=>ref.docId))){
@@ -303,6 +385,7 @@ export default function App(){
   confirmLabel={removal.all?(removal.stage===1?'继续确认':'确认清空'):'确认删除'}
   onClose={()=>Removal(null)} onConfirm={deleteConversations} busy={!!pending}/>}
  {show&&<aside className="history"><h3>对话历史</h3>
+ <LearningRecords history={history} change={S} busy={!!pending}/>
  <a className="link" href={url("knowledge-network")} target="_blank" rel="noopener">知识谱 ↗</a>
  {Object.entries(notebooks()).map(([id,record])=><button key={id} onClick={()=>{Notebook(record);Y(false)}}>
   我的推导 · {record.data.topic} · {record.data.paths[record.pathIndex].title}</button>)}<div className="row wrap">
@@ -325,16 +408,24 @@ export default function App(){
  </div>)}</aside>}
  {page==='settings'&&<Preferences store={store} warning={backupWarning} prefs={prefs} update={update}/>}
  {page==='knowledge-network'&&<NetworkPage ask={pending?null:askStep} params={params()} history={history} docs={store.docs} open={open}/>}
- {page==='knowledge'&&<Library go={go} course={course} chapter={chapter} store={store} open={open} study={select}/>}
+ {page==='knowledge'&&store.ready&&<Library go={go} course={course} chapter={chapter} store={store} onReading={track}>
+  {(doc,i)=>!pending&&view?.key===key&&view.attachment===doc.id&&view.page===i&&promptRow(view)}
+ </Library>}
  <section className={home?"workspace home":"workspace conversation"} hidden={!!page}>
  <article ref={scroll} hidden={home}><div className="inner">
  {chat.messages.map((m,i)=>{
  return <React.Fragment key={i}>{!m.construction&&!m.repeat&&<div className="bubble"><Rich>{m.q}</Rich></div>}
  {!m.construction&&<>
- <h3 id={'reply-'+i}><Atom className="avatar"/>{m.deep?'✦ 深度分析':'AI Tutor'}<span className="note">{m.live?'在线':'本地模拟'} · {m.model||'未配置'} · {levels[m.level]}{!m.deep&&m.style?' · '+modes[m.style]:''}</span></h3>
+ <h3 id={'reply-'+i}><Atom className="avatar"/>{m.deep?'✦ 深度分析':'AI Tutor'}<span className="note">{m.live?'在线':'本地模拟'} · {m.model||'未配置'} · {levels[m.level]}{!m.learning&&!m.deep&&m.style?' · '+modes[m.style]:''}</span></h3>
  <div className="note">{m.basis}{m.covered>0?' · 已核对 '+m.covered+' 份资料的引文':''}{m.retried?' · 已重新核对':''}</div>
  {m.once&&<details className="note"><summary>本次提示词</summary>{m.once}</details>}
- <div className="tutorAnswer"><Rich tutor>{m.content}</Rich></div></>}
+ <div className="tutorAnswer"><Rich tutor sources={m.references.map(ref=>{
+  const doc=ref.quote&&currentSource(store.docs,ref)
+  return {anchor:ref.anchor,label:doc&&doc.name+' · '+locate(doc,ref.page-1)}
+ })} onSource={n=>{
+  const ref=m.references[n],doc=currentSource(store.docs,ref)
+  if(doc)open(doc,ref.page-1,ref.quote,quotePosition(ref))
+ }}>{m.content}</Rich></div></>}
  {!!m.citationReview?.length&&<details className="note citationReview">
   <summary>{m.citationReview.some(item=>item.status==='已移除')?'部分论述缺乏可核对出处 · 已移除未通过引文':'引文已自动复核修复'}</summary>
   {m.citationReview.map(item=>{
@@ -347,7 +438,7 @@ export default function App(){
  </details>}
  {m.constructionNotice&&<p className="note" role="status">{m.constructionNotice}</p>}
  {m.construction&&<Construction key={m.id} question={m.q} recordId={m.id} data={m.construction} refs={m.references}
-  docs={store.docs} open={open} onFocus={position=>{focus.current={...position,key}}} ask={pending?null:askStep}/>}
+  docs={store.docs} open={open} onFocus={position=>{reading.current=null;focus.current={...position,key}}} ask={pending?null:askStep}/>}
  {m.checks?.length>0&&<details className="note mathChecks">
   <summary>数学检查 · {m.checks.some(c=>c.status==='存在不一致')?'存在不一致':m.checks.every(c=>c.status==='无法自动验证')?'无法自动验证':m.checks.length+' 项'}</summary>
   {m.checks.map((check,n)=><p key={n}><strong>{check.kind} · {check.status}</strong><br/><code>{check.expression}</code><br/>{check.detail}</p>)}
@@ -360,7 +451,7 @@ export default function App(){
   if(!doc)return <p className="note" key={index}>引用已失效 · 文档已更新或删除</p>
   return <div key={index} className="evidence">
    {ref.quote?<SourceQuote doc={doc} index={ref.page-1} quote={ref.quote} open={open}/>:<div className="note">相关检索结果 · 未逐字引用</div>}
-   <Citation doc={doc} i={ref.page-1} open={open} term={ref.quote}/>
+   <Citation doc={doc} i={ref.page-1} open={open} term={ref.quote} position={quotePosition(ref)}/>
    <details className="note"><summary>核对原始片段</summary>
     <div className="sourceQuoteText">{ref.excerpt}</div></details>
   </div>
@@ -369,9 +460,6 @@ export default function App(){
  </React.Fragment>})}
  {pending===key&&<div className="bubble"><Rich>{draftQuestion}</Rich></div>}
  {pending===key&&preview&&<div className="streamPreview"><p className="note">AI Tutor · 正在生成，待核对</p><Rich streaming>{preview}</Rich></div>}
- {!pending&&latest?.suggestions?.length>0&&<details className="explore"><summary>还可以继续探索</summary>
-  {latest.suggestions.slice(0,3).map((q,i)=><button key={i} onClick={()=>send(false,q)}><Rich compact>{q}</Rich></button>)}
- </details>}
  </div></article>
  <footer className="inner">
  {home&&<div className="welcome"><Atom aria-hidden="true"/><h1>Physics Companion</h1><p>今天想弄懂哪个物理问题？</p></div>}
@@ -381,6 +469,7 @@ export default function App(){
  {!latest.construction&&prefs.live&&<button onClick={()=>send(false,last,false,true)}>显化推导</button>}
  <button onClick={async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(latest.content);b.textContent='已复制'}catch{b.textContent='复制失败'}}}>复制回答</button>
  </div>}
+ {allowSuggestions&&promptRow(locator)}
  <div className="composer">
  {image&&<p className="note">{image.name} · {image.busy?'本机识别中':image.text?'已提取图片文字':'识别失败'} <button disabled={image.busy||pending} onClick={()=>Image(null)}>移除图片</button></p>}
  {chat.attachment&&<button onClick={()=>patch({attachment:null,hit:null,revision:null,page:null,pinned:null,selection:null})}>{attached?.name||'材料已移除'}{chat.pinned?.length>1?' · 第 '+chat.pinned.map(n=>n+1).join('、')+' 页':Number.isInteger(chat.page)&&selectedPage?' · '+locate(attached,chat.page):''}<X/></button>}
@@ -401,7 +490,7 @@ export default function App(){
    return
   }if(file){Image(null);const doc=await store.add(file,course,chapter,'用户个人笔记');if(doc)patch({attachment:doc.id,revision:doc.revision,page:null,pinned:null,selection:null})}}}/>
  <button disabled={editing||!!pending} title="插入 LaTeX 公式" onClick={formula}><Sigma/></button>
- {!home&&<div className="levels">{levels.map((v,n)=><button key={v} aria-pressed={n===level} title={['基础概念与分步解释','简明回答与关键推导','完整推导、条件与极限'][n]} onClick={()=>update('level',n)}>{v}</button>)}</div>}
+ {!home&&<div className="levels">{levels.map((v,n)=><button key={v} aria-pressed={n===level} title={['基础概念与分步解释','沿讲义顺序完整推导','严谨论证、条件与理论联系'][n]} onClick={()=>update('level',n)}>{v}</button>)}</div>}
  <span className="grow"/>
  {!home&&<button className="revise" disabled={!!pending||(!last&&!chat.draft.trim())} onClick={()=>J(!editing)}>提示词修正</button>}
  {home&&prefs.live&&<button disabled={!chat.draft.trim()} title="按定义、数学步骤和结论展开" onClick={()=>send(false,'',false,true)}>显化推导</button>}
@@ -417,6 +506,8 @@ export default function App(){
    ask={pending?null:askStep}/>
  </aside>}
  {reader&&!store.docs.includes(reader.doc)&&<aside><button onClick={()=>R(null)}>关闭</button>引用已失效 · 文档已更新或删除</aside>}
- {reader&&store.docs.includes(reader.doc)&&<Reader key={reader.doc.id+':'+reader.request} {...reader} close={()=>R(null)}/>}
+ {reader&&store.docs.includes(reader.doc)&&<Reader key={reader.doc.id+':'+reader.request} {...reader} onReading={track} close={()=>R(null)}>
+  {!pending&&readerLoc&&promptRow(readerLoc)}
+ </Reader>}
  </main></div>
 }

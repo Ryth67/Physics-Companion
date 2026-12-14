@@ -1,5 +1,15 @@
 # 架构与模块关系
 
+## Tutor 教学策略
+
+Reader 的选区在选取结束时更新，页内位置按 5% 分段并等待 240 毫秒。App 在同一来源的标签页间共享最近阅读书签。lecture.js 复用章节索引、原文页和 chunksFor，计算当前章节、小节、片段和推荐。页内比例只估计文本位置，显式选段和命中片段优先。版本失效时放弃旧定位。推荐生成不请求模型，点击后走原 send 和 questionContext。阅读器中新开的训练需要本次点击触发，恢复草稿或链接不会自动发送。
+
+adaptive.js 从存留消息按位置重算定性状态。发送时按需加入学习线索，学习记录不能作为讲义引文。模型判断已独立达成目标时可返回 coaching.complete，服务端仅在 assess 有作答摘录、技能描述、无误区和待答题时接受该提前收束信号。
+
+前端 adaptive.js 在检索前解析目标和轮次。当前作答通过 questionContext 复用版本定位，将目标和待答题加入检索词，仍按原预算选择讲义。发起针对性复习时只提取一条匹配的历史误区。构建专题与离线模拟保持原路径。
+
+POST /api/tutor 可选 coaching 动作为 start、assess、finish、pause、resume、summary、direct、explain。后端按动作追加系统策略，保留引文和公式校验。模型负责辨别具体物理误区和设计下一题。教学反馈随同一次回答返回，无单独打分请求。question 必须来自回答，可回退至末行问句。仅评估或最后一题时接受带有当前输入连续摘录的反馈。前端再次核对原始输入，流式预览和失败请求不推进进度。字符匹配不能证明诊断正确。
+
 ## 运行拓扑
 
 浏览器负责文档存储、PDF 解析、检索、会话和推导界面。FastAPI 通过同源 /api/tutor 调用 DeepSeek 并检查引用及数学表达式。/api/ocr 接收一页灰度像素，由本机 Windows OCR 识别。/api/status 检查 Provider 配置。页面路由为 /、/knowledge、/knowledge-network、/settings，离线版使用哈希。
@@ -32,3 +42,7 @@
 Library 和 Reader 传递文档版本、页或段、命中片段 ID 或选区偏移。Construction 提供记录、路径与步骤，Context 可追问公式。App 在发送前调用 contextBuilder.questionContext，按规则识别意图、检查位置、组织必要的步骤和关联，沿用 sourceFor 与混合检索。显式跨课程比较取消课程加权。普通请求最多一轮在线历史，指代追问最多四轮。沿用 /api/tutor，无新增接口。
 
 classification.js 先本地分类，默认调用 /api/classify 复核标题、章节及最多 12 段摘录。Batch 使用 Web Locks 和检查点处理扫描页。evidence.js 按片段匹配明确的条件、公式与结论，/api/material-check 只对有限表达式使用本地符号检查。
+
+## v0.9.3 工作区
+
+App 与 Reader 把阅读焦点交给 questionContext，当前提问显式选段优先，指代追问可复用上一轮位置。sourceFor 在原有预算中补入附近定义、前文或条件，识别存疑的候选降权。后端在每份讲义内部按页码和偏移排序，保留 S 编号。可选 anchors 指向回答中的唯一文本及 citations 原始序号，失效引文经修复流程重映射或剔除。Rich 在 Markdown 段落或公式结束处渲染已核对的引文链接，未匹配时放在回答末尾。模型提出的关联不构成语义证明。

@@ -56,6 +56,7 @@ class Job(BaseModel):
     optimize: bool = False
     derivation: bool = False
     construction: bool = False
+    coaching: Literal["start","assess","pause","resume","summary","finish","direct","explain"] | None = None
 
     @model_validator(mode="after")
     def validate_sources(self):
@@ -69,13 +70,15 @@ class Job(BaseModel):
 
 
 MULTI = """
+讲义驱动学习：以指定页或选段所在的讲义为主。片段按顺序字段的页码和偏移阅读，不按 S 编号推断先后。先核对问题前提，再沿用讲义的定义、符号、归一化、方向、假设和证明顺序。优先用片段中已引入的工具，不假定用户已经学过其他方法。讲义缺步时明确标记补充推导。其他方法仅作拓展。不同约定须写明转换。发现错误前提时说明条件并纠正，不盲从。只引用直接支持该步的文字或公式，术语相似不够。
+可选顶层 anchors 数组，每项 {"text":"answer 中逐字出现的完整关键公式（不含定界符）或结论短句","citation":1}，citation 为 citations 数组从 1 开始的序号。仅在原文能支持该内容时填写。
 本次提供多个独立资料片段。仅在 citations 数组里列出实际使用的原文。
 citations 必须是 JSON 数组，每份资料优先选一条最有力的连续短引文，优先选易核对的文字短句，避免改写公式、标点或符号，最多 8 条。示例格式 [{"source":"S1","quote":"片段中的短句"}]。每项严格包含 source（如 S1）和 quote（从该片段逐字复制的连续原文）。顶层 quote 留空。
 每个讲义分组独立，讲义1和讲义2绝不能混淆。先检查各组能支持的步骤。同一资料编号下的片段按页序关联。若要求联合多份讲义，逐份核对并在 citations 中分别引用不同资料编号的证据。若资料不足请明确写资料不足。区分校对文本与未核对 OCR，不可假定识别符号准确。对比相关片段并标明分歧，不要合并互相矛盾的结论。没有引用时 citations 为空数组，basis 写补充知识。
 answer 仅写你的推导或解释，不写页码、编号、引文或链接。即便用户要求分别引用，也必须只在 citations 中给出，严禁在 answer 字符串中出现 S1、S2 等片段标签。来源由系统另行显示。"""
 
 RULES = """你是大学物理导师。优先解答当前问题，遵循用户选择的教学方式。
-先判断本轮意图。选段和明确指定的步骤优先，结合近期指代，忽略无关课程背景。直接解释当前变换的前提和依据，避免重讲已知内容。比较时区分同名概念与不同约定。历史、关联和类比不能充当讲义证据。计算前核对条件，缺失条件不得编造，仅在歧义影响答案时询问。先给核心原理，由已知条件推到结论，不重复问题、背景和总结。需要推导时列中间步骤并检查符号、量纲、边界和适用条件。
+概念解释先给物理直觉再给数学表达。依据当前作答证据调整深度，不要把阅读行为当作掌握。不要展示检索过程、内部拼接信息或技术日志。先判断本轮意图。选段和明确指定的步骤优先，结合近期指代，忽略无关课程背景。直接解释当前变换的前提和依据，避免重讲已知内容。比较时区分同名概念与不同约定。历史、关联和类比不能充当讲义证据。计算前核对条件，缺失条件不得编造，仅在歧义影响答案时询问。先给核心原理，由已知条件推到结论，不重复问题、背景和总结。需要推导时列中间步骤并检查符号、量纲、边界和适用条件。
 区分定义、推导与物理解释。适用条件和注意事项用 Markdown 引用段落。JSON 字符串内正确转义 LaTeX 反斜杠和换行。复杂问题用简短的一级标题标明主题，以二级标题组织物理原理、推导过程和结论。另以短段说明符号含义和适用范围。简单问题直接回答。
 重要中间公式、核心关系和最终公式一律用独立的 $$ 数学块，定界符独占行且与正文留空行。普通符号可用行内公式。
 多行等式优先在同一个数学块中使用 aligned，按等号对齐。以短句解释每一步用到的定律或变换，避免逐字重述公式。不得把数学块放在代码围栏里。
@@ -281,6 +284,57 @@ def parse_answer(raw):
         return {}
 
 
+TEACHING = {
+    "start": "先确定一个最有诊断价值的切入点。复习时先短述关键逻辑。只出一道核心问题，等待回答，不泄露解法。",
+    "assess": "对照待答题逐项检查本轮实际作答。指出正确部分和第一个具体缺口，解释原因。有缺口时降阶追问其前提，答对则改变一个条件考迁移，证据不足则只澄清。仅留一个问题。",
+    "pause": "暂停训练，只解释当前疑惑或响应暂停，不评价作答，不出新题。简短指出如何接回原题。",
+    "resume": "简短衔接已解释的条件，重述待答的那一道题，不提前给答案。",
+    "summary": "立即结束，不出题。依据实际作答简述已理解、仍需巩固和下一步。未作答时说明无法判断。",
+    "finish": "先分析本轮作答的正确部分和具体误区并给出依据，再结合此前证据总结已理解、待巩固和下一步。不再出题。",
+    "direct": "直接给出答案和必要依据，不出题，不反问，不要求用户先作答。",
+    "explain": "从物理直觉到核心概念再到数学表达，说明类比边界，不强制提问。",
+}
+
+
+def teaching_prompt(action):
+    text = """
+本轮教学策略优先于通用解题格式和训练偏好。遵循讲义的定义、符号、假设和证明顺序，缺乏依据时标明补充知识。若有助于说明光路、积分路径或空间结构，可用代码块画有明确标注的简图。时长仅用于估算节奏，不能报告实际耗时。优先让用户自行选方法并解释条件，不默认使用选择题。仅以实际回答为学习证据，不打分、不虚构掌握程度。省略 suggestions。
+""" + TEACHING[action]
+    if action in ("start", "assess", "resume"):
+        text += "在 answer 末尾呈现唯一待答问题，并将该句逐字复制到顶层 coaching.question。"
+    if action == "assess":
+        text += ("若用户已独立完成目标且无需继续，改为简短总结并设 coaching.complete 为 true，"
+                 "此时不再提问，省略 question。无需凑足题数。有误区时优先用最小反例或更简单的同类题。")
+    if action in ("assess", "finish"):
+        text += ("在顶层 coaching 对象中用 evidence 逐字摘录本轮用户作答的关键连续原文，"
+                 "skill 写实际表现的能力，gap 写具体误区，next 写下一步建议。每项限160字符，无依据的字段省略。")
+    return text
+
+
+def learning_feedback(result, job):
+    data = result.get("coaching")
+    if not job.coaching or job.construction:
+        return {}
+    data = data if isinstance(data, dict) else {}
+    feedback = {}
+    if job.coaching in ("start", "assess", "resume"):
+        question = data.get("question")
+        answer = result["answer"].strip()
+        if isinstance(question, str) and 0 < len(question.strip()) <= 500 and question.strip() in answer:
+            feedback["question"] = question.strip()
+        elif answer.endswith(("?", "？")):
+            feedback["question"] = answer.splitlines()[-1][-500:]
+    if job.coaching in ("assess", "finish"):
+        fields = {k: v.strip() for k, v in data.items()
+                  if k in ("evidence", "skill", "gap", "next") and isinstance(v, str) and 0 < len(v.strip()) <= 160}
+        if fields.get("evidence") and fields["evidence"] in job.question:
+            feedback.update(fields)
+            if (job.coaching == "assess" and data.get("complete") is True and fields.get("skill")
+                    and not fields.get("gap") and not feedback.get("question")):
+                feedback["complete"] = True
+    return {"coaching": feedback}
+
+
 def answer_result(result, attempt, job):
     raw_suggestions = result.get("suggestions")
     suggestions = []
@@ -299,7 +353,19 @@ def answer_result(result, attempt, job):
             fields = {k: note.get(k) for k in ("formula", "symbols", "conditions")}
             if all(isinstance(v, str) and len(v) <= 400 for v in fields.values()) and fields["formula"]:
                 formula_notes.append(fields)
-    return {"construction": result.get("_construction") if job.construction else None, "construction_notice": result.get("_construction_notice"), "citation_review": result.get("_citation_review", []), "formula_notes": formula_notes, "suggestions": suggestions[:3], "citations": checked_citations(result, job), "answer": result["answer"], "quote": result.get("quote", ""),
+    citations = checked_citations(result, job)
+    mapping = result.get("_citation_mapping")
+    anchors = result.get("anchors")
+    for item in anchors[:8] if isinstance(anchors, list) else []:
+        if not isinstance(item, dict) or type(item.get("citation")) is not int:
+            continue
+        n, text = item["citation"], item.get("text")
+        if mapping:
+            n = mapping[1].get(n, 0)
+        if (1 <= n <= len(citations) and isinstance(text, str) and 3 <= len(text.strip()) <= 240
+                and result["answer"].count(text) == 1):
+            citations[n-1]["anchor"] = text
+    return {**learning_feedback(result, job), "construction": result.get("_construction") if job.construction else None, "construction_notice": result.get("_construction_notice"), "citation_review": result.get("_citation_review", []), "formula_notes": formula_notes, "suggestions": suggestions[:3], "citations": citations, "answer": result["answer"], "quote": result.get("quote", ""),
             "basis": "依据资料推导" if result.get("basis") == "依据资料推导" else "补充知识",
             "checks": result.get("_verified", []), "retried": bool(attempt or any(item["status"] == "已修复" for item in result.get("_citation_review", [])))}
 
@@ -342,6 +408,8 @@ async def tutor(job:Job,request:Request):
         for name, meta in metadata.items():
             group = groups.setdefault("讲义" + str(meta.pop("资料")), {})
             group[name] = {**meta, "原文": sources[name]}
+        for name, group in groups.items():
+            groups[name] = dict(sorted(group.items(), key=lambda pair: pair[1]["顺序"]))
         payload["讲义分组"] = groups
     messages = [{"role": "system", "content": OPTIMIZE if job.optimize else RULES + (MULTI if job.fragments else "")}]
     if not job.optimize:
@@ -351,6 +419,8 @@ async def tutor(job:Job,request:Request):
         return {"answer": await complete(job.model, messages)}
     if job.construction:
         messages[0]["content"] += CONSTRUCTION_PROMPT
+    elif job.coaching:
+        messages[0]["content"] += teaching_prompt(job.coaching)
     if job.derivation:
         messages[0]["content"] += (
             r" 对适合独立核对的关键步骤，请把完整等式单独放在 $...$ 内，使用显式乘号 * 或 \cdot。"

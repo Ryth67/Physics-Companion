@@ -1,7 +1,7 @@
 import {SourceQuote} from './SourceQuote'
 import React,{useState} from 'react'
 import {Rich} from './Rich'
-import {currentSource} from './tutor'
+import {currentSource,quotePosition} from './tutor'
 import {locate} from './documents'
 import {saved,save} from './Context'
 import Network,{PathComparison} from './DerivationNetwork'
@@ -98,7 +98,7 @@ function Evidence({numbers,refs,docs,open}){
   const ref=refs[n-1]
   if(!ref?.quote)return null
   const doc=currentSource(docs,ref)
-  return <li key={n}>{doc?<button onClick={()=>open(doc,ref.page-1,ref.quote)}>{doc.name} · {locate(doc,ref.page-1)}</button>:<span>讲义版本已更新或资料已移除</span>}
+  return <li key={n}>{doc?<button onClick={()=>open(doc,ref.page-1,ref.quote,quotePosition(ref))}>{doc.name} · {locate(doc,ref.page-1)}</button>:<span>讲义版本已更新或资料已移除</span>}
    <SourceQuote doc={doc} index={ref.page-1} quote={ref.quote} open={open} /></li>
  })}</ul>
 }
@@ -108,6 +108,10 @@ function DerivationStep({step,index,refs,docs,open,ask,note,edit,model,focus}){
  return <div className={step.phase==="C"?"derivationStep conclusion":"derivationStep"} data-step={index} onClick={focus}>
   <h4><small>Step {index+1}</small><Rich compact>{step.goal}</Rich></h4>
   {step.formula&&<Rich>{'$$\n'+step.formula+'\n$$'}</Rich>}
+  {step.formula&&step.citations.length>0&&<div className="stepLinks">{step.citations.map(n=>{
+   const ref=refs[n-1],doc=ref?.quote&&currentSource(docs,ref)
+   return doc&&<button key={n} onClick={()=>open(doc,ref.page-1,ref.quote,quotePosition(ref))}>{doc.name} · {locate(doc,ref.page-1)}</button>
+  })}</div>}
   <Rich tutor>{step.operation}</Rich>
   {step.meaning!==step.operation&&<Rich>{step.meaning}</Rich>}
   {step.check?.status==='存在不一致'&&<p role="alert">{step.check.detail}</p>}

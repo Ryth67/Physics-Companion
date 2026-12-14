@@ -5,7 +5,8 @@ import {ConfirmRemoval,SortMenu} from './Manage'
 import {invalidateTasks,withOcrLock,needsOcr} from './batch.js'
 import {documents,protect} from './backup'
 import {BatchPanel,useBatch} from './Batch.jsx'
-import {Links} from './Context'
+import {Links,saved} from './Context'
+import {validReading} from './lecture'
 import React,{useState,useEffect} from 'react'
 import {get,update,values} from 'idb-keyval'
 import {ArrowLeft,Upload,Search,Settings,Info,ChevronDown,X} from 'lucide-react'
@@ -162,6 +163,7 @@ export function useDocuments(){
    }
    D(old=>old.filter(doc=>!ids.includes(doc.id)))
    clearUsage('documents',ids)
+   try{if(ids.includes(saved('reading',null)?.attachment))window.localStorage.removeItem('pc-reading')}catch{cleanupFailed=true}
    notify()
    U('已删除 '+ids.length+' 份讲义。历史摘录保留，原文链接已失效。'+(cleanupFailed?' OCR 任务清理失败。':''))
    return true
@@ -327,13 +329,19 @@ function ClassificationCard({doc,save}){
  </section>
 }
 
-export function Library({go,store,course,chapter}){
+export function Library({go,store,course,chapter,onReading,children}){
  const {docs,add,remove,status}=store
  const [query,Q]=useState(''),[filter,F]=useState(''),[type,T]=useState('')
  const [confirm,C]=useState(null)
  const [selected,Select]=useState([]),[sort,Sort]=useState(()=>savedSort('documents'))
  const [panel,L]=useState(''),[dismiss,D]=useState('')
- const [sel,A]=useState(()=>({id:params().doc||'sample',i:Math.max(0,Number(params().p||2)-1),term:params().term||'',pos:Number(params().at)||0,len:Number(params().len)||0,revision:params().revision}))
+ const [sel,A]=useState(()=>{
+  const link=params(),last=saved('reading',null)
+  const resume=validReading(docs,last)
+  if(resume&&!link.doc)return {id:resume.id,i:last.page,fraction:last.fraction}
+  return {id:link.doc||'sample',i:Math.max(0,Number(link.p||2)-1),term:link.term||'',pos:Number(link.at)||0,len:Number(link.len)||0,revision:link.revision,
+   fraction:resume&&link.doc===resume.id&&Number(link.p)===last.page+1&&!link.term&&!link.len?last.fraction:0}
+ })
  const [editing,Edit]=useState(null)
  const [page,P]=useState(sel.i)
  const visible=docs.filter(d=>(!filter||(filter.startsWith('domain:')?(d.classification?.primary===filter.slice(7)||d.classification?.fields.includes(filter.slice(7))):+filter===d.course))&&(!type||d.type===type))
@@ -344,7 +352,7 @@ export function Library({go,store,course,chapter}){
  useEffect(()=>show(60),[query,filter,type])
  const startPage=doc?.pages[sel.i]
  const startRaw=startPage?.raw??startPage?.text??''
- const term=sel.term||startRaw.slice(sel.pos,sel.pos+sel.len)
+ const term=sel.term||(sel.len?startRaw.slice(sel.pos,sel.pos+sel.len):'')
  const p=stale?null:doc?.pages[page]
  const batch=store.batch
  const busy=store.busy||batch.job?.running&&batch.job.id===doc?.id
@@ -457,6 +465,11 @@ export function Library({go,store,course,chapter}){
    }else {C(null);D('')}
   }}/>}
 
- {p?<Reader key={sel.id+':'+sel.serial+':'+doc.revision} doc={doc} start={page} term={term} position={sel.pos} onPage={P} toolbar={toolbar} search={panel==='search'?query:term}/>:<>{toolbar()}<article>引用失效或资料尚未载入，请核对文档版本和页码。</article></>}
+ {p?<Reader key={sel.id+':'+sel.serial+':'+doc.revision} doc={doc} start={page} term={term} position={sel.pos} initialFraction={sel.fraction} onPage={P} onReading={loc=>{
+   onReading?.(loc)
+   if(params().doc===doc.id&&Number(params().p)!==loc.page+1)window.history.replaceState(window.history.state,'',readLink(doc,loc.page))
+  }} toolbar={toolbar} search={panel==='search'?query:term}>
+   {!panel&&children?.(doc,page)}
+  </Reader>:<>{toolbar()}<article>引用失效或资料尚未载入，请核对文档版本和页码。</article></>}
  </section>
 }

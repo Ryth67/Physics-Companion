@@ -35,6 +35,9 @@ try{
  assert.equal(sorted(order,stats.documents,'added',now)[0].id,'other')
  assert.equal(sorted(order,stats.documents,'name',now)[0].id,'legacy')
  const learning={'pc-questions':[{id:'a',q:'问题',sources:[{docId:id,i:3}]}],'pc-course0':'保留','pc-usage':stats}
+ const lesson={session:'training',goal:'光学',mode:'诊断',remaining:1,evidence:'反相',skill:'识别相位'}
+ learning['pc-conversations']={'0-1':{draft:'',messages:[{id:'m',q:'反相',content:'继续',references:[],learning:lesson}]}}
+ learning['pc-reading']={attachment:doc.id,revision:doc.revision,page:1,fraction:.4}
  const blob=await archive({docs:[doc],learning})
  const verified=await inspectArchive(blob)
  assert.deepEqual(verified.learning,learning)

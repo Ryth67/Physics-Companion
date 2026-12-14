@@ -1,5 +1,29 @@
 # 开发日志
 
+## 2026-12-14 · v0.9.3 个性化学习体验，工作区未发布
+
+- 在 HEAD 90bcd34 的未提交工作上增量开发。新增 frontend/src/lecture.js，更新同目录 App.jsx、Library.jsx、Reader.jsx、LearningRecords.jsx、contextBuilder.js、adaptive.js、archive.js、style.css，backend/app.py、backend/test_app.py，frontend/test-adaptive.mjs、test-context.mjs、test-backup.mjs、test-browser-context.mjs。同步 README、用户手册、概览、架构、数据模型、功能状态、设计系统、待办和本日志。
+- 讲义选段、章节和近况驱动最多三个本地推荐。阅读器和 Tutor 共用入口，显式点击才发起请求。Edge 验收发现选区变化后旧推荐短暂保留，已将选区更新提前，滚动仍防抖。书签独立保存，按实际作答证据计算学习状态，支持提前收束训练。
+- 前端 npm.cmd test、run build、run offline 通过，生成 Physics-Companion.html，构建提示部分包超过 500 kB。后端四套 unittest 共 34 项通过。独立 Edge 临时配置通过合成 PDF 引用、数学选区首条证据、章节切换、重开恢复、输入不绑定上次阅读、390px 推荐位置与溢出检查。ZIP 读回包含书签。光学、数学物理方法、原子物理使用本地样本与模拟作答，无真实模型调用。
+- 局限与下一步。页内滚动比例只能近似定位，重复误区按文本归一后匹配。继续验证多栏 PDF 和跨行公式，用公开讲义评估真实模型的诊断与节奏。
+
+## 2026-12-14 · 用户使用手册
+
+新增 docs/USER_GUIDE.md，更新 README.md 和 docs/TODO.md。按学习任务组织入口、示例与排障，说明在线数据范围、记录清除与恢复风险。对照前端控件和启动脚本核对说明。仅改文档，未重新运行应用测试。后续随入口变化同步更新。
+
+## 2026-12-14 · v0.9.3 自适应学习与主动教学补充，未发布
+
+- 保留 HEAD 90bcd34 上已有的未提交改动。新增 frontend/src/adaptive.js、LearningRecords.jsx、frontend/test-adaptive.mjs。调整 frontend/src/App.jsx、contextBuilder.js、archive.js、style.css、frontend/package.json、test-backup.mjs、test-browser-context.mjs、backend/app.py 和 backend/test_app.py。同步 README、项目概览、架构、数据模型、功能状态、设计系统、待办及本日志。
+- 在线 Tutor 按自然语言决定起题、诊断、暂停、接回原题、总结或给答案。训练目标与待答题参与检索。沿用讲义分组、引文核验及流式接口，无额外模型请求。定性记录随对话本地保存，允许个人修订、清除和显式请求的同课程易错点复习。
+- frontend 的 npm.cmd test、run build、run offline 通过，生成 Physics-Companion.html 并验证内嵌 PDF、worker、字体。构建有体积提示。后端四套 unittest 共 34 项通过。独立 Edge 临时配置执行 test-browser-context.mjs 通过，合成 PDF 第四页定位高亮、模拟训练、作答、修改和清除标注均通过。
+- 光学反相干涉、数理方法正交权重、原子物理跃迁能量采用模拟反馈。对照普通 Tutor 检查了教学指令、讲义传递和引用，未调用真实 DeepSeek，未验证实际教学收益。意图依赖中文规则，诊断依赖模型，跨会话只选一条匹配误区。下一步用公开讲义盲评真实模型并检查已解决误区的处理。
+
+## 2026-12-14 · v0.9.3 工作区，未发布
+
+- 以 90bcd34 为基线。App、Reader、Construction、contextBuilder、tutor 复用原检索预算，保持选段和步骤连续性，四种策略区分定义、讲义顺序、数学条件与路径比较。Rich、style 与 backend/app.py 连接引文锚点，按原始序号修复后映射。更新 archive、包版本、README、项目文档及 test_app、test-context、test-browser-context。
+- frontend 运行 npm.cmd test、npm.cmd run build、npm.cmd run offline 均退出 0，混合检索 23/23，普通检索 22/23。node test-browser-context.mjs 使用独立 Edge 和合成 PDF，搜索提问后点击引用命中第 4 页 Acceleration 高亮，退出 0。OCR、分类和 Tutor 响应均为模拟。
+- 从根目录运行 python -m unittest backend.test_app backend.test_providers backend.test_verification backend.test_construction，31 项通过，退出 0。真实 DeepSeek、Windows OCR 和多轮教学效果未验。Vite 大包警告仍在。下一步用公开讲义对照四种模式并人工检查语义支持。
+
 ## 2026-12-14 · v0.9.2 工作区，未发布
 
 - 基线 e44ba76。backend/app.py、前端 App、Construction、Context、Reader、contextBuilder 统一位置与意图判断，复用现有混合检索。Library、documents、evidence、archive、batch、style 增加粘贴资料和 OCR 尝试记录。更新包版本、README 和项目文档。

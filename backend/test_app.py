@@ -27,6 +27,68 @@ class TutorTests(unittest.TestCase):
         self.assertEqual(self.client.post(path, content=b"test", headers=headers).json(), {"text":"动量守恒"})
         recognize.assert_awaited_once_with(b"test", 2, 2)
 
+    @patch("backend.app.get_provider")
+    def test_streaming_assessment(self, provider):
+        import json
+
+        async def stream(messages, options):
+            yield '{"answer":"先核对权函数。'
+            yield '这里用什么权重？","basis":"补充知识","coaching":{"evidence":"直接用 dx","gap":"遗漏权重","question":"这里用什么权重？"}}'
+
+        provider.return_value.stream = stream
+        response = self.client.post("/api/tutor", headers=self.headers, json={
+            "question": "我想直接用 dx", "coaching": "assess", "stream": True})
+        events = [json.loads(line) for line in response.text.splitlines()]
+        self.assertEqual(events[-1]["type"], "result")
+        self.assertEqual(events[-1]["coaching"]["gap"], "遗漏权重")
+        self.assertTrue(all("coaching" not in event for event in events[:-1]))
+
+    @patch("backend.app.complete", new_callable=AsyncMock)
+    def test_coaching_policy_and_evidence(self, call):
+        import json
+        def ask(action, text, feedback, answer):
+            call.return_value = json.dumps(dict(answer=answer, basis="补充知识", coaching=feedback))
+            job = dict(question=text, coaching=action)
+            response = self.client.post("/api/tutor", headers=self.headers, json=job)
+            self.assertEqual(response.status_code, 200)
+            return response.json(), call.call_args.args[1][0]["content"]
+
+        question = "两束相干光相位差为π时，同向等幅电场怎样叠加？"
+        result, prompt = ask("start", "光学训练", {"question": question, "skill": "虚构"}, question)
+        self.assertEqual(result["coaching"], {"question": question})
+        self.assertIn("等待回答", prompt)
+        feedback = dict(skill="知道单束强度", gap="忽略相干项", evidence="直接加强度", next="先叠加电场")
+        result, prompt = ask("assess", "我把两束直接加强度", feedback, "应先叠加电场。合振幅是多少？")
+        self.assertEqual(result["coaching"]["gap"], feedback["gap"])
+        self.assertIn("改变一个条件", prompt)
+        result, _ = ask("finish", "合振幅为零", feedback, "合振幅为零。")
+        self.assertEqual(result["coaching"], {})
+        completed = dict(complete=True, evidence="反相", skill="能根据相位判断叠加结果")
+        result, _ = ask("assess", "反相时合振幅为零", completed, "条件与结论都正确，下一步可以研究不等幅情形。")
+        self.assertTrue(result["coaching"]["complete"])
+        result, _ = ask("assess", "反相", dict(completed, gap="未说明等幅"), "先核对振幅。")
+        self.assertNotIn("complete", result["coaching"])
+        result, prompt = ask("direct", "直接给答案", feedback, "零。")
+        self.assertIn("不反问", prompt)
+        self.assertEqual(result["coaching"], {})
+
+    @patch("backend.app.complete", new_callable=AsyncMock)
+    def test_coaching_preserves_lecture(self, call):
+        import json
+        for topic, excerpt in [("光学", "光程差记作 Δ"), ("数学物理方法", "权函数记作 ρ"), ("原子物理", "能级记作 E_n")]:
+            call.return_value = json.dumps(dict(answer="如何使用该定义？", basis="依据资料推导",
+                citations=[dict(source="S1", quote=excerpt)]))
+            job = dict(question=topic, fragments=[dict(docId="a",revision="v",page=1,offset=0,fragmentId="f",excerpt=excerpt)])
+            for adaptive in (False, True):
+                if adaptive:
+                    job["coaching"] = "start"
+                response = self.client.post("/api/tutor", headers=self.headers, json=job).json()
+                self.assertEqual(response["citations"][0]["quote"], excerpt)
+                self.assertEqual("coaching" in response, adaptive)
+                messages = call.call_args.args[1]
+                self.assertIn(excerpt, messages[-1]["content"])
+                self.assertEqual("只出一道核心问题" in messages[0]["content"], adaptive)
+
     @patch("backend.app.complete", new_callable=AsyncMock)
     def test_document_classification(self, call):
         job = {"title": "notes.pdf", "headings": [], "excerpts": ["傅里叶变换和光学衍射"]}
@@ -64,6 +126,17 @@ class TutorTests(unittest.TestCase):
         result=self.client.post("/api/tutor",headers=self.headers,json=dict(question="结合两份讲义",fragments=fragments))
         self.assertTrue(result.json()["retried"])
         self.assertIn("资料不足",result.json()["answer"])
+
+    @patch("backend.app.complete", new_callable=AsyncMock)
+    def test_lecture_order_and_anchors(self, call):
+        fragments = [dict(docId="d", revision="r", page=i, offset=0, fragmentId=str(i), excerpt=t)
+                     for i, t in [(3,"回复力 F=-kx"),(1,"向右为正")]]
+        call.side_effect = ['{"answer":"回复力 F=-kx","citations":[{"source":"S2","quote":"不存在"},{"source":"S1","quote":"F=-kx"}],"anchors":[{"citation":1,"text":"回复力"},{"citation":2,"text":"F=-kx"}]}','{}','{}']
+        response = self.client.post("/api/tutor",headers=self.headers,json=dict(question="回复力",fragments=fragments))
+        self.assertEqual(response.json()["citations"],[dict(fragmentId="3",quote="F=-kx",anchor="F=-kx")])
+        messages = call.call_args_list[0].args[1]
+        self.assertIn("讲义驱动",messages[0]["content"])
+        self.assertLess(messages[-1]["content"].index("向右为正"),messages[-1]["content"].index("F=-kx"))
 
     @patch("backend.app.complete", new_callable=AsyncMock)
     def test_targeted_quote_repair(self, call):

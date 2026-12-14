@@ -1,15 +1,15 @@
 import {concepts,documentVersion} from './search'
-import {demo,levels,modes} from './data'
+import {demo,modes} from './data'
 export const formats=['简洁解答','深入理解','习题推导','讲义学习']
 const rules=['给出原理、关键推导和结论，避免扩展。','说明原理、数学依据、适用条件及概念联系。','区分已知量、求解目标、定律、推导和结果检查。','优先解释指定资料的原文和推论，说明缺少的依据。']
 export function resolveCitations(result,source,live){
  const references=result.citations??[]
  if(!Array.isArray(references))throw Error('引用格式错误')
- const checked=references.map(({fragmentId,quote})=>{
+ const checked=references.map(({fragmentId,quote,anchor})=>{
   const fragment=source.fragments.find(f=>f.fragmentId===fragmentId)
   if(!fragment||typeof quote!=='string'||!quote.trim()||!fragment.excerpt.includes(quote))
    throw Error('引用与本次提供的片段不符')
-  return {...fragment,quote}
+  return {...fragment,quote,...(typeof anchor==='string'&&anchor.trim()&&result.answer?.includes(anchor)?{anchor}:{})}
  })
  if(checked.length)return checked
  if(live&&result.basis==='依据资料推导')throw Error('缺少可核对的原文引用')
@@ -30,10 +30,19 @@ export function currentSource(docs,ref){
 
 export {sourceFor} from './contextBuilder'
 
+export function quotePosition(ref){
+ const index=ref.quote?ref.excerpt.indexOf(ref.quote):-1
+ return index<0?undefined:ref.offset+index
+}
+
+const strategies=[
+ 'Beginner：从讲义中的现象和基本定义入手，先说明符号与直觉，再拆开最难的变换。用一个简单情形检验理解，避免跳步和引入高阶工具。',
+ 'Standard：沿讲义原有顺序，从定义与假设逐步推出目标式。写全关键中间式，每步交代所用定律，最后说明物理意义。',
+ 'Expert：保持讲义路线，明确变量域、边界条件、近似阶次和必要的数学前提，论证关键操作的合法性，检查极限或反例并指出理论联系。'
+]
 export function buildInstruction({format,style,level,deep}){
- return [formats[format],rules[format],modes[style],levels[level],
- ['由直观图像出发，解释符号，拆小步骤。','直答且简短。','给出完整推导、极限和特殊情形。'][level],
- deep?'深入复核条件、推导和其他方法。':'',
+ return [format===0&&deep?'多路径分析':formats[format],format===0&&deep?'':rules[format],modes[style],
+ deep?'深度分析：先完成讲义主证明，再在确有独立方法时给出第二条推导路径，比较二者的假设、等价条件与跨理论联系。逐项检查符号、量纲和极限。':strategies[level],
  ['','只提引导性问题，不揭示答案。','只提供下一层提示。','完整作答。','先给训练题，等待用户作答。'][style]].join(' ')
 }
 export async function requestAI(payload, onPreview,signal){
@@ -88,13 +97,23 @@ export function localAnswer({q,format,style,level,deep,step,preferences=''},src)
  if(/完整推导|增加推导|中间步骤/.test(preferences))format=2
  if(/优先参考|讲义为主/.test(preferences)&&format===0)format=3
  if(!d.src){
-  const notes=[p.formula?'相关公式 $'+p.formula+'$':'请根据原文核对已知条件。',p.meaning||p.condition,p.steps,p.condition][format]
-  return {answer:notes||'当前只能定位原文。请连接 AI 进一步分析。',quote:excerpt.slice(0,280),basis:'资料摘录'}
+  const core=p.formula&&excerpt.includes(p.formula)?'$$'+p.formula+'$$':''
+  const facts=[p.steps,p.meaning,p.condition].filter(t=>t&&excerpt.includes(t))
+  if(core||facts.length){
+   const body=level===0&&!deep?[p.meaning&&excerpt.includes(p.meaning)?p.meaning:excerpt.slice(0,180),core]:[core,...facts]
+   if(level===2||deep)body.push('**自检**　逐项核对符号定义、适用条件和量纲。')
+   if(deep){
+    const other=src.fragments?.find(f=>f.docId!==d.id)
+    if(other)body.push('**对照阅读**　可从相关资料检查是否采用相同假设。')
+   }
+   return {answer:body.filter(Boolean).join('\n\n'),quote:excerpt.slice(0,550),basis:'资料摘录'}
+  }
+  return {answer:excerpt.slice(0,280),quote:excerpt.slice(0,280),basis:'资料摘录'}
  }
  if(style&&!deep&&i===1&&style!==4)return {answer:demo(level,style,false,step),basis:'本地教学示例'}
  if(style===4&&!deep)return {answer:p.exercise,basis:'讲义练习'}
  if((style===1||style===2)&&!deep)return {answer:style===1?p.exercise:'提示 · '+p.condition,basis:'讲义提示'}
- if(format===3&&!deep)return {quote:p.text,answer:[p.steps,p.meaning,p.condition].join(' '),basis:'讲义解读'}
+ if(format===3&&!deep&&level===1)return {quote:p.text,answer:[p.steps,p.meaning,p.condition].join(' '),basis:'讲义解读'}
  const math=['F=-kx','ma=-kx\\quad\\Rightarrow\\quad a=-\\frac{k}{m}x','\\omega^2=k/m\\quad\\Rightarrow\\quad T=2\\pi\\sqrt{m/k}'][i]
  const proof=['在弹性限度内，形变量与力的大小成正比。取向右为正，弹簧施力方向与形变方向相反。','水平方向只有弹簧力。将胡克定律代入牛顿第二定律，两边除以质量。','将 $m\\ddot x=-kx$ 与 $\\ddot x+\\omega^2x=0$ 对照，再用 $T=2\\pi/\\omega$。'][i]
  const check=['当位移为负，力为正。','在平衡位置，加速度为零，速度大小达到最大值。','质量变为四倍时，周期变为两倍。'][i]
@@ -104,6 +123,10 @@ export function localAnswer({q,format,style,level,deep,step,preferences=''},src)
  parts.push(proof,'$$'+math+'$$',p.text)
  if(format===1||level===2||deep)parts.push('**适用条件**　'+p.condition+' '+p.meaning)
  if(format===2||deep||level===2)parts.push('**检验**　'+check)
- if(deep&&i===1)parts.push(demo(level,0,true,step))
- return {answer:parts.join('\n\n'),basis:'示例讲义推导'}
+ if(deep){
+  parts.push('**拓展 · 能量路径**','$$U(x)=\\frac12 kx^2,\\qquad F=-\\frac{dU}{dx}=-kx$$',
+   '势能在平衡点的曲率为 $k$，故小振动的角频率为 $\\sqrt{k/m}$。同样的线性方程也出现于理想 LC 电路，其中 $1/(LC)$ 对应 $k/m$。')
+  if(i===1)parts.push(demo(level,0,true,step))
+ }
+ return {answer:parts.join('\n\n'),quote:excerpt.includes(p.text)?p.text:'',basis:'示例讲义推导'}
 }

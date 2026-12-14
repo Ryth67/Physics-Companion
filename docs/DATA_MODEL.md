@@ -2,6 +2,16 @@
 
 浏览器存储按 origin 隔离。file、localhost、127.0.0.1 或不同端口可能看到不同库，跨环境使用应用 ZIP 迁移。
 
+## 学习记录
+
+可选 pc-reading 只保存最近一处 attachment、revision、从零开始的 page 和 fraction，不保存选中文字。随 schema 1 ZIP 导出，合并优先保留当前书签。删除对应资料时清理。跨版本失效的书签在读取时忽略。历史中的显式提问仍会保存问题、位置与相关片段。
+
+消息 learning 可含 courseChapter、chapter、topic、scope 和 pageKey。scope 用讲义 ID、版本、页、章节、片段偏移和选区范围区分练习，脱离讲义时可按课程、章节和目标归组。pageKey 仅用于同页复习线索。旧记录按 session 隔离。study 表示普通讲义问答。无记录默认为未接触，问答后正在学习。带作答证据的误区或个人标注触发需要巩固。忽略空白和部分标点后相同的误区可视作重复。有效作答包含能力描述且无误区时为初步掌握。最近一次错误后至少两个训练会话、不同题目均有正向证据时为较稳定。所有状态由记录计算，不记录精确分数。
+
+pc-conversations 中消息新增可选 learning，随原有 ZIP 备份。旧消息无需迁移。session 取首轮消息 ID，goal、course、domain、mode 表示目标与课程背景，action、at、remaining、done 表示动作、记录时间、剩余题量及是否结束。question 为待答题，asked 为本轮作答对应的问题，实际作答沿用消息 q。focus 可带一条复习线索。evidence 为用户输入摘录，skill、gap、next 为定性表现、待巩固内容和建议，edited 表示用户已修改标注。手动标注可没有模型证据。无百分制分数或实际用时推断。
+
+删除对话会一起删除对应学习记录。确认清除学习记录只删除消息的 learning 字段，原对话仍可用作近期上下文。已有备份不会同步改写。未修改 IndexedDB、OCR 校对或个人推导结构。
+
 | IndexedDB 数据库 / 对象存储 | 内容 |
 |---|---|
 | physics-companion / documents | ID → 原始 File、名称、课程/章/类型、revision、pages，新增资料可附 createdAt |
@@ -33,3 +43,7 @@ ZIP schema 1 包含 manifest.json、manifest.sha256、learning.json、docs/N/{or
 ## v0.9.2 工作区
 
 粘贴资料复用 Markdown File，sourceType 为 Pasted Text，sourceNote 只记录自述，documentTitle 与 name 可改。保留原有分类、主键、版本与 ZIP schema 1。段落采用一基定位，片段记录段内偏移。hit 是可选的检索片段 ID，步骤焦点只在当前会话内存中使用。OCR 页可附 ocrAttempts（尺寸、文本、可选置信度、异常或错误），ocrIssues 和 ocrConfidence，人工修改另写 corrections。旧字段缺失时不补造记录。pc-auto-classification 是独立的本地开关，off 表示关闭。
+
+## v0.9.3 工作区
+
+消息可选 location 保存文档 ID、版本、页索引、固定页、选区偏移长度和命中片段 ID。stepLocation 用 recordId、path、index 指向原专题。运行中焦点仍在内存，发送成功后才附上定位。引用可带 anchor 字符串；匹配位置由片段偏移和引文在片段内的偏移合成。原有 IndexedDB 主键与 ZIP schema 1 不变，旧会话按已有引用回退。

@@ -58,9 +58,30 @@ md.block.ruler.before('paragraph','formula_block',(state,start,end,silent)=>{
  state.push('formula','',0).meta=m
  return true
 },{alt:['paragraph','reference','blockquote','list']})
-md.renderer.rules.formula=(tokens,index)=>math(tokens[index].meta)
 
-export const renderRich=(text,tutor=false)=>md.render(String(text??''),{tutor}).replace(/<pre>/g,'<pre><button type="button" data-copy>复制</button>')
+
+// Link verified quotes to whole Markdown blocks without editing LaTeX or code.
+function links(env,body){
+ if(!env.sources)return ''
+ return env.sources.map(({anchor,label},i)=>{
+  if(!label||env.used.has(i)||body!=null&&(!anchor||!body.includes(anchor)))return ''
+  env.used.add(i)
+  return '<button type="button" class="lectureLink" data-lecture="'+i+'">'+escape(label)+'</button>'
+ }).join('')
+}
+md.renderer.rules.paragraph_close=(tokens,i,opts,env,self)=>{
+ const inline=tokens[i-1]
+ const body=inline.children?.filter(t=>['text','formula'].includes(t.type)).map(t=>t.meta?.body||t.content).join('')||''
+ return links(env,body)+self.renderToken(tokens,i,opts)
+}
+md.renderer.rules.formula=(tokens,i,opts,env)=>{
+ const token=tokens[i].meta
+ return math(token)+(token.inline?'':links(env,token.body))
+}
+export const renderRich=(text,tutor=false,sources)=>{
+ const env={tutor,sources,used:new Set()}
+ return (md.render(String(text??''),env)+links(env)).replace(/<pre>/g,'<pre><button type="button" data-copy>复制</button>')
+}
 export function formulas(text){
  const found=[]
  for(const block of md.parse(String(text??''),{})){
@@ -84,10 +105,12 @@ export function renderLiteralMath(text){
  }
  return html+escape(text.slice(cursor))
 }
-export function Rich({children,tutor=false,streaming=false,compact=false,literalMath=false}){
+export function Rich({children,sources,onSource,tutor=false,streaming=false,compact=false,literalMath=false}){
  // Render settled Markdown once. During streaming the original text stays stable.
- const html=useMemo(()=>streaming?'':literalMath?renderLiteralMath(String(children??'')):compact?md.renderInline(String(children)).replace(/<button[^>]*>复制<\/button>/g,''):renderRich(children,tutor),[children,tutor,streaming,compact,literalMath])
+ const html=useMemo(()=>streaming?'':literalMath?renderLiteralMath(String(children??'')):compact?md.renderInline(String(children)).replace(/<button[^>]*>复制<\/button>/g,''):renderRich(children,tutor,sources),[children,sources,tutor,streaming,compact,literalMath])
  async function copy(e){
+  const cite=e.target.closest('[data-lecture]')
+  if(cite){onSource?.(+cite.dataset.lecture);return}
   const button=e.target.closest('[data-copy]')
   if(!button)return
   const value=button.parentElement.dataset.source??button.parentElement.querySelector('code')?.textContent
