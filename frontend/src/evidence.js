@@ -3,6 +3,7 @@ import {assessOcr} from './batch'
 
 // Bibliographic signals, never proof of authorship. Do not use the filename.
 export function provenance(doc){
+ if(doc.sourceType==='Pasted Text')return {kind:'用户粘贴资料',scope:'来源自述，尚未认证',rank:0,evidence:[doc.sourceNote].filter(Boolean)}
  const front=doc.pages.slice(0,3).filter(p=>!p.ocr||p.corrected||!uncertain(p)).map(p=>p.text).join('\n').slice(0,4500).split(/参考文献|References\b/i)[0]
  const author=front.match(/(?:作者|主编|授课教师|主讲|Author)\s*[:：]\s*([^\n，；]{2,60})/i)?.[1]||doc.documentAuthor
  const publisher=front.match(/[一-鿿]{2,20}出版社|[A-Z][a-z]+ University Press/)?.[0]

@@ -63,23 +63,25 @@ export function assessOcr(text,confidence){
 }
 
 export async function autoRead(source,i,signal,read=recognizeImage){
+ const attempts=[]
  let best,error
  for(const size of [2400,1900]){
   signal.throwIfAborted()
   try{
    const result=await read(source,i,AbortSignal.any([signal,AbortSignal.timeout(35000)]),size,true)
    const issues=assessOcr(result.text,result.confidence)
+   attempts.push({size,text:result.text,confidence:result.confidence??null,issues})
    if(!best||issues.length<best.issues.length)best={...result,issues}
    if(!issues.length)break
-  }catch(e){error=e}
+  }catch(e){error=e;attempts.push({size,error:e.message})}
  }
- if(!best)throw error
- return best
+ if(!best)throw Object.assign(new Error(error.message),{attempts})
+ return {...best,attempts}
 }
 
-function transcript(page,text,confidence){
+function transcript(page,text,confidence,attempts){
  const issues=assessOcr(text,confidence)
- return {...correctedPage(page,text),ocr:true,corrected:false,ocrConfidence:confidence,ocrIssues:issues,
+ return {...correctedPage(page,text),ocr:true,corrected:false,ocrAttempts:attempts,ocrConfidence:confidence,ocrIssues:issues,
   quality:issues.length?'识别存疑':'已识别'}
 }
 
@@ -103,7 +105,7 @@ export function batchTask(doc,report,retry,open=pdf,read=autoRead,store={}){
  const done=[]
  for(const item of prior?.done||[]){
   if(!allowed(item.i))continue
-  pages[item.i]=transcript(pages[item.i],item.text,item.confidence)
+  pages[item.i]=transcript(pages[item.i],item.text,item.confidence,item.attempts)
   done.push(item)
  }
  const failures=(prior?.failures||[]).filter(f=>allowed(f.i))
@@ -132,13 +134,13 @@ export function batchTask(doc,report,retry,open=pdf,read=autoRead,store={}){
     progress()
     try{
      const result=await read(source,current,signal)
-     const {text,confidence}=typeof result==='string'?{text:result}:result
+     const {text,confidence,attempts}=typeof result==='string'?{text:result}:result
      if(signal.aborted)break
-     pages[current]=transcript(pages[current],text,confidence)
-     done.push({i:current,text,confidence})
+     pages[current]=transcript(pages[current],text,confidence,attempts)
+     done.push({i:current,text,confidence,attempts})
     }catch(error){
      if(signal.aborted)break
-     failures.push({i:current,reason:error.message||'识别失败'})
+     failures.push({i:current,...(error.attempts?{attempts:error.attempts}:{}),reason:error.message||'识别失败'})
     }
     pending.shift()
     await save(paused?'Paused':'Processing')

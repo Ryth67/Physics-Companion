@@ -1,4 +1,4 @@
-import {retrieve,prerequisites,documentVersion,norm} from './search'
+import {concepts,retrieve,prerequisites,documentVersion,norm} from './search'
 import {chunksFor} from './chunks'
 import {courses} from './data'
 
@@ -8,14 +8,15 @@ const weight=hit=>hit.score*(hit.p.corrected?1.25:hit.p.ocr?0.8:1)
 export function sourceFor(docs,chat,q){
  const empty={fragments:[]}
  const pinned=docs.find(d=>d.id===chat.attachment)
- if(chat.attachment&&!pinned)return empty
+ if(chat.attachment&&(!pinned||chat.revision&&chat.revision!==documentVersion(pinned)))return empty
  const selected=chat.pinned?.length?chat.pinned:Number.isInteger(chat.page)?[chat.page]:[]
- const complex=chat.deep||selected.length>1||q.length>60||/推导|证明|比较|联系|边界|联立|跨页|对比|derive|prove|compare/i.test(q)
+ const complex=chat.deep||chat.cross||selected.length>1||q.length>60||/推导|证明|比较|联系|边界|联立|跨页|对比|derive|prove|compare/i.test(q)
  const limit=complex?8:4
  const eligible=docs.filter(d=>!d.src||d===pinned||!pinned)
+ const priority=h=>weight(h)*(h.d===pinned?1.25:h.d.course===chat.course&&!chat.cross?(h.d.chapter===chat.chapter?1.16:1.08):1)
  function rank(text){
   const all=retrieve(eligible,text,{allChunks:true}).filter(h=>h.score>1&&h.p.text.trim())
-  return (all.some(h=>!h.d.src)?all.filter(h=>!h.d.src||h.d===pinned):all).sort((a,b)=>Number(b.exact)-Number(a.exact)||weight(b)-weight(a))
+  return (all.some(h=>!h.d.src)?all.filter(h=>!h.d.src||h.d===pinned):all).sort((a,b)=>Number(b.exact)-Number(a.exact)||priority(b)-priority(a))
  }
  const ranked=rank(q)
  // Collect each explicit technical phrase separately so the most frequent term
@@ -38,6 +39,10 @@ export function sourceFor(docs,chat,q){
   }})
  }
  function pageChunk(d,i){
+  if(d===pinned&&chat.hit&&i===chat.page){
+   const hit=chunksFor(d).find(c=>c.fragmentId===chat.hit&&c.i===i)
+   if(hit)return hit
+  }
   return ranked.find(h=>h.d===d&&h.i===i)?.chunk||chunksFor(d).find(c=>c.i===i)
  }
  if(pinned){
@@ -96,7 +101,7 @@ export function sourceFor(docs,chat,q){
   for(const k of [n+1,n-1]){
    const c=chunks[k]
    if(!c||Math.abs(c.i-chunk.i)>1)continue
-   if(c.i!==chunk.i&&(c.i===0||/^(recommended books|references|bibliography|contents|参考文献|目录)/i.test(c.excerpt.trim())))continue
+   if(c.i!==chunk.i&&(/^(recommended books|references|bibliography|contents|参考文献|目录)/i.test(c.excerpt.trim())))continue
    if(complex||c.i===chunk.i||/[,，：:＝=]$/.test(chunk.excerpt.trim()))include(d,c,'相邻上下文')
   }
  }
@@ -107,4 +112,54 @@ export function sourceFor(docs,chat,q){
  const fragments=chosen.map(c=>c.fragment)
  const {d,chunk:{i}}=chosen[0]
  return {d,i,p:d.pages[i],fragments,excerpt:fragments[0].excerpt}
+}
+
+const intents=[
+ [/跨学科|跨课程|所有课程|全部课程|联系|共同点|关联/,'跨领域联系'],[/比较|区别|异同|对比/,'知识比较'],
+ [/适用|成立条件|什么时候|近似条件/,'公式适用条件'],[/公式.*(来源|从哪|怎么来)|出处/,'公式来源'],
+ [/计算|求出|数值|求解/,'计算题'],[/推导|证明|推演/,'数学推导'],[/为什么|原理|机制/,'物理原理']
+]
+function bind(context,ref){
+ Object.assign(context,{attachment:ref.docId,page:ref.page-1,revision:ref.revision})
+ if(ref.fragmentId?.endsWith(':selection'))context.selection={offset:ref.offset,length:ref.excerpt.length}
+ else context.hit=ref.fragmentId
+}
+export function questionContext(docs,chat,q,focus){
+ const previous=chat.messages?.at(-1)
+ const intent=intents.find(([re])=>re.test(q))?.[1]||'概念解释'
+ const cross=['跨领域联系','知识比较'].includes(intent)
+ const relative=!cross&&/这里|这一步|这个|这条|这项|此式|该步骤|上式|前一步|这种|它的|上述|上面|刚才|这样|该式|此处|^(那|它|继续|再解释|为什么[？?]?$)/.test(q)
+ const follow=!chat.attachment&&!!previous&&(relative||chat.repeat)
+ const plan=focus?.data||previous?.construction
+ const p=focus?.path??(plan?.recommended-1)
+ const path=plan?.paths?.[p]
+ const number=q.match(/第\s*(\d+)\s*步/)
+ const i=number?Number(number[1])-1:focus?.index??(path?.steps.length-1)
+ const step=!chat.attachment&&(relative||number||focus?.explicit||focus&&/^(为何|为什么|怎么|如何|依据|适用条件)/.test(q)&&q.length<18&&!cross&&!concepts(q).length)&&path?.steps[i]
+ const context={...chat,cross}
+ let detail='',query=q
+ if(step){
+  const adjacent=(path.relations||[]).filter(r=>r.start===i+1||r.end===i+1).slice(0,3)
+  detail=JSON.stringify({专题:plan.topic,路径:path.title,步骤:i+1,目标:step.goal,公式:step.formula,
+   操作:step.operation,依据:step.basis,条件:step.conditions,上一步:path.steps[i-1]?.formula,结论:path.steps.at(-1).formula,
+   关联:adjacent.map(r=>[path.steps[r.start-1]?.formula,r.kind,path.steps[r.end-1]?.formula,r.basis])}).slice(0,1900)
+  query=[plan.topic,step.goal,step.formula,q].join(' ')
+  const ref=(focus?.refs||previous?.references)?.[step.citations?.[0]-1]
+  if(ref)bind(context,ref)
+ }else if(follow){
+  query=previous.q.slice(0,180)+' '+q
+  if(previous.references?.[0])bind(context,previous.references[0])
+  else if(previous.docId)Object.assign(context,{attachment:previous.docId,page:previous.i,revision:previous.revision})
+ }
+ const invalid=!!context.attachment&&!docs.some(d=>d.id===context.attachment&&(!context.revision||documentVersion(d)===context.revision)&&
+  (!context.hit||chunksFor(d).some(c=>c.i===context.page&&c.fragmentId===context.hit)))
+ const source=invalid||number&&plan&&!step?{fragments:[]}:sourceFor(docs,context,query)
+ const subject=courses[chat.course]
+ const chapter=chat.chapter
+ const topics=concepts(q).slice(0,3)
+ const domain=source.d?.classification?.primary
+ const instruction=[step?'当前步骤追问':intent,subject&&!cross&&(chat.attachment||follow||step||source.d?.course===chat.course&&source.d?.chapter===chapter)?'课程背景（仅供参考）：'+subject.name+' / '+subject.chapters[chapter]:'',domain&&'资料领域：'+domain,topics.length?'相关术语（不代表等价）：'+topics.join('、'):'',
+  detail&&'推导背景（不是讲义证据）：'+detail,invalid?'之前的定位失效，不得假设原页内容。':'',
+  number&&plan&&!step?'指定步骤不存在，请澄清。':''].filter(Boolean).join('\n')
+ return {source,follow,invalid,intent:step?'当前步骤追问':intent,instruction}
 }

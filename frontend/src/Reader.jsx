@@ -50,7 +50,7 @@ function AskPages({doc,page,body}){
   <button title={included?'移出提问页':'加入提问页'} aria-pressed={included}
    disabled={!included&&(pages.length>=8||!doc.pages[page]?.text.trim())}
    onClick={()=>setPages(included?pages.filter(i=>i!==page):[...pages,page])}>{included?'− 本页':'+ 本页'}</button>
-  <a className="link" title={'围绕第 '+chosen.map(i=>i+1).join('、')+' 页提问'} target="_blank" rel="noopener" href={link(chosen)}>提问{pages.length?' · '+pages.length:' ↗'}</a>
+  <a className="link" onMouseDown={e=>e.preventDefault()} title={'围绕第 '+chosen.map(i=>i+1).join('、')+(doc.sourceType==='Pasted Text'?' 段提问':' 页提问')} target="_blank" rel="noopener" href={selected&&!selected.error?link([selected.i],{start:selected.start,length:selected.length}):link(chosen)}>提问{pages.length?' · '+pages.length:' ↗'}</a>
   {pages.length>0&&<button title="清空提问页" onClick={()=>setPages([])}><X/></button>}
   {selected&&(selected.error?<small>{selected.error}</small>:<a className="link" target="_blank" rel="noopener" onMouseDown={e=>e.preventDefault()}
     href={link([selected.i],{start:selected.start,length:selected.length})}>选段提问 ↗</a>)}
@@ -217,7 +217,7 @@ export default function Reader({doc,start,close,term="",position=0,onPage,toolba
  <button title="放大" disabled={percent>=300} onClick={()=>Z(Math.min(300,percent+25))}><Plus/></button>
  {isPdf&&<><button title="适应宽度" aria-pressed={zoom===100} onClick={()=>Z(100)}><MoveHorizontal/></button>
  <button title="适应高度" aria-pressed={!zoom} onClick={()=>Z(0)}><MoveVertical/></button></>}
- {toolbar&&isPdf&&<AskPages doc={doc} page={page} body={body}/>}
+ <AskPages doc={doc} page={page} body={body}/>
  <button title="下载原件" onClick={download}><Download/></button>
  </div>
  return <aside className={onPage?"reader centerReader":"reader"}>

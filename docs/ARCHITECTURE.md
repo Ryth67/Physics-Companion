@@ -27,6 +27,8 @@
 
 源码入口见 [前端](../frontend/src/App.jsx)、[后端](../backend/app.py)、[Provider](../backend/providers.py)。
 
-## v0.8.3 讲义自动分类
+## v0.9.2 工作区
 
-导入先提取正文、公式、PDF 元数据及目录书签。遇到扫描或疑似乱码页面，联网版尝试通过本机 Windows OCR 串行识别前 6 个候选页，其余由现有批量 OCR 处理。classification.js 按正文中的多项独立术语组织证据，标题、目录、公式和文件名用于加权。用户勾选在线复核后，POST /api/classify 接收最多 12 个分布于全文的摘录。检索从文档对象即时派生索引和章节上下文。
+Library 和 Reader 传递文档版本、页或段、命中片段 ID 或选区偏移。Construction 提供记录、路径与步骤，Context 可追问公式。App 在发送前调用 contextBuilder.questionContext，按规则识别意图、检查位置、组织必要的步骤和关联，沿用 sourceFor 与混合检索。显式跨课程比较取消课程加权。普通请求最多一轮在线历史，指代追问最多四轮。沿用 /api/tutor，无新增接口。
+
+classification.js 先本地分类，默认调用 /api/classify 复核标题、章节及最多 12 段摘录。Batch 使用 Web Locks 和检查点处理扫描页。evidence.js 按片段匹配明确的条件、公式与结论，/api/material-check 只对有限表达式使用本地符号检查。

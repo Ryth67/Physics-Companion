@@ -42,7 +42,7 @@ export function Links({doc,i,docs}){
  {[...questions,{docId:'sample',i:1,q:question,id:'sample'}].filter(m=>(m.sources||[m]).some(ref=>ref.docId===doc.id&&ref.i===i&&(!ref.revision||ref.revision===documentVersion(doc)))).slice(0,6).map(m=><a className="source" key={m.id} href={tutor(m.id)} target="_blank" rel="noopener">{m.q} ↗</a>)}
  </>
 }
-export function Context({chat,docs,open,close}){
+export function Context({chat,docs,open,close,ask}){
  const answer=chat.messages.at(-1)
  const topics=knowledgeLinks([answer.q,answer.content].join(' '))
  const refs=answer.references.flatMap(ref=>{
@@ -62,6 +62,7 @@ export function Context({chat,docs,open,close}){
    {note?.symbols&&<p>{note.symbols}</p>}
    {note?.conditions&&<p>{note.conditions}</p>}
    {origins.map(({doc,ref},n)=><button key={n} onClick={()=>open(doc,ref.page-1,formula)}>{doc.name} · {locate(doc,ref.page-1)}</button>)}
+   {ask&&<button onClick={()=>ask(formula)}>追问公式</button>}
    <button onClick={()=>document.getElementById('reply-'+(chat.messages.length-1))?.scrollIntoView()}>查看本次推导</button>
   </details>})}</>}
   {!!refs.length&&<><h4>讲义引文</h4>{refs.slice(0,5).map(({doc,ref,page},i)=><details key={i}>

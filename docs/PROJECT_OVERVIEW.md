@@ -4,7 +4,6 @@ Physics Companion 是面向大学物理的本地学习工作台。用户可以�
 
 前端使用 React、Vite、PDF.js、Markdown-it 和 KaTeX；数据采用 IndexedDB 及 localStorage。FastAPI 后端提供 DeepSeek 网关、本机 Windows OCR 和 SymPy 局部核查。当前不依赖独立数据库或云向量服务。
 
-最终核对的本地 Git HEAD 为 b989d31（v0.8.2），前端包版本同为 v0.8.2。审计开始时的 HEAD 为 aedac3c（v0.8.1），期间业务改动已进入本地提交。见 [开发日志](DEVELOPMENT_LOG.md)。
 
 | 入口 | 用途 |
 |---|---|
@@ -15,6 +14,6 @@ Physics Companion 是面向大学物理的本地学习工作台。用户可以�
 
 安装依赖及环境见 [README](../README.md)。同源 FastAPI 页面默认尝试在线，配置探测不等同于远端请求成功。离线版可阅读和检索，复杂模型生成需要同源后端。已保存数据随浏览器来源隔离，迁移使用应用内 ZIP。
 
-## v0.8.3 讲义自动分类
+## v0.9.2 工作区
 
-v0.8.3 的知识库导入接受 PDF、DOCX、Markdown 和 TXT，自动生成领域、章节和待确认状态。讲义默认在本机分类，可主动选择把有限摘录交给 DeepSeek 复核。
+基线 e44ba76，v0.9.1 的提交记录不等于正式验收。工作区增加提问位置识别、粘贴资料与 OCR 重试记录。分类复核默认开启，敏感资料导入前请在设置关闭。详见 README。

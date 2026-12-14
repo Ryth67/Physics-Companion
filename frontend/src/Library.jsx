@@ -11,7 +11,7 @@ import {get,update,values} from 'idb-keyval'
 import {ArrowLeft,Upload,Search,Settings,Info,ChevronDown,X} from 'lucide-react'
 import {courses,sampleDoc,types} from './data'
 import {correctedPage,recognizePage,indexFile,locate,summary,pageInfo,labels} from './documents'
-import {readLink,params,retrieve,documentVersion} from './search'
+import {url,readLink,params,retrieve,documentVersion} from './search'
 import Reader from './Reader'
 import {Rich} from './Rich'
 
@@ -84,18 +84,18 @@ export function useDocuments(){
   return ()=>{live=false;window.removeEventListener('storage',refresh)}
  },[db,generation])
  function notify(){try{window.localStorage.setItem('pc-docs',String(Date.now()))}catch{}}
- async function add(file,course=0,chapter=0,type=types[0],reindex=false){
+ async function add(file,course=0,chapter=0,type=types[0],reindex=false,paste=null){
   B(true);U('正在提取正文…')
   try{
    if(!/\.(pdf|docx|md|markdown|txt)$/i.test(file.name))throw Error('请选择 PDF、DOCX、TXT 或 Markdown')
    const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer())
    const id=[course,chapter,type,...new Uint8Array(hash)].join('-')
    const suffix='-'+[...new Uint8Array(hash)].join('-')
-   let doc=docs.find(d=>d.id===id)||(!reindex?docs.find(d=>!d.src&&d.id.endsWith(suffix)):null)
+   let doc=docs.find(d=>d.id===id)||(!reindex?docs.find(d=>!d.src&&!!paste===(d.sourceType==="Pasted Text")&&d.id.endsWith(suffix)):null)
    if(!doc&&db)doc=await get(id,db).catch(()=>null)
    if(doc&&!reindex){D(old=>[...old.filter(d=>d.id!==doc.id),doc]);U('已复用本地索引');return doc}
    const existing=doc
-   doc={id,file,course,chapter,type,name:file.name,createdAt:Date.now(),revision:crypto.randomUUID()}
+   doc={id,file,course,chapter,type,name:file.name,...paste,createdAt:Date.now(),revision:crypto.randomUUID()}
    doc.pages=await indexFile(doc,(n,total)=>U("正在解析 "+n+" / "+total+" 页"),structure=>Object.assign(doc,structure))
    if(existing&&doc.pages.every(p=>p.status==='failed')){
     U('重新分析失败，已保留原有索引。'+summary(doc.pages))
@@ -174,7 +174,7 @@ export function useDocuments(){
   const log=[...(before.corrections||[])]
   if(before.corrected&&!log.length)log.push({text:before.text,revision:doc.revision})
   log.push({text:text.trim(),at:Date.now(),from:doc.revision,ocr:recognized??(before.ocr?before.text:undefined)})
-  pages[index]={...correctedPage(before,text),corrections:log}
+  pages[index]={...correctedPage(before,text),ocrAttempts:before.ocrAttempts,ocrConfidence:before.ocrConfidence,ocrIssues:before.ocrIssues,corrections:log}
   return publishPages(doc,pages,'校对已应用')
  }
  async function publishPages(doc,pages,message,ocr=false){
@@ -197,14 +197,14 @@ export function useDocuments(){
   U(message+' · '+(next.classification?.primary||next.name)+(doc.temporary?' · 仅本次会话':''))
   return next
  }
- async function updateClassification(doc,classification){
+ async function updateClassification(doc,classification,metadata={}){
   const updated=crypto.randomUUID()
-  const next={...doc,classification,classificationUpdated:updated}
+  const next={...doc,...metadata,classification,classificationUpdated:updated}
   if(db&&!doc.temporary){
    await update(doc.id,current=>{
     if(!current||current.revision!==doc.revision||current.classificationUpdated!==doc.classificationUpdated)
      throw Error('讲义已变动，请重新打开后编辑')
-    return {...current,classification,classificationUpdated:updated}
+    return {...current,...metadata,classification,classificationUpdated:updated}
    },db)
    notify()
   }
@@ -235,6 +235,35 @@ export function useDocuments(){
 }
 export function UploadField({submit,busy}){
  return <label className="upload" title="导入 PDF、DOCX、TXT 或 Markdown"><Upload/>选择文件<input type="file" hidden disabled={busy} accept=".pdf,.docx,.md,.markdown,.txt" onChange={e=>{const f=e.target.files[0];if(f)submit(f);e.target.value=''}}/></label>
+}
+
+export function pastedMaterial(text,title='',source=''){
+ if(!text.trim())throw Error('请输入正文')
+ const documentTitle=(title.trim()||text.trim().split(/\r?\n/)[0].replace(/^#+\s*/,'')||'粘贴资料').slice(0,100)
+ return {file:new File([text],documentTitle+'.md',{type:'text/markdown'}),metadata:{
+  documentTitle,sourceType:'Pasted Text',sourceNote:source.trim().slice(0,240)}}
+}
+function PasteForm({submit,busy}){
+ const [text,Text]=useState(''),[title,Title]=useState(null),[source,Source]=useState('')
+ const suggested=text.trim().split(/\r?\n/)[0].replace(/^#+\s*/,'').slice(0,100)
+ return <details className="paste"><summary>粘贴文本</summary>
+  <textarea aria-label="资料正文" rows={7} placeholder="粘贴正文或 LaTeX" value={text} onChange={e=>Text(e.target.value)}/>
+  <input aria-label="资料标题" placeholder="标题" maxLength={100} value={title??suggested} onChange={e=>Title(e.target.value)}/>
+  <input aria-label="资料来源" placeholder="来源（可选）" maxLength={240} value={source} onChange={e=>Source(e.target.value)}/>
+  <button disabled={busy||!text.trim()} onClick={()=>submit(pastedMaterial(text,title??suggested,source))}>保存资料</button>
+ </details>
+}
+function PastedDetails({doc,save}){
+ const [title,Title]=useState(doc.documentTitle)
+ const [raw,Raw]=useState('')
+ const [error,ErrorText]=useState('')
+ return <details className="paste" onToggle={e=>{if(e.currentTarget.open)doc.file.text().then(Raw).catch(()=>ErrorText('原文读取失败'))}}>
+  <summary>粘贴原文与标题</summary>
+  <p>{doc.sourceNote||'用户粘贴资料'}</p>
+  <input aria-label="编辑标题" maxLength={100} value={title} onChange={e=>Title(e.target.value)}/>
+  <button disabled={!title.trim()||title.trim()===doc.documentTitle} onClick={()=>save(doc,doc.classification,{name:title.trim()+'.md',documentTitle:title.trim()}).catch(()=>ErrorText('资料已变更，请重新打开'))}>保存标题</button>
+  {error}<pre>{raw}</pre>
+ </details>
 }
 
 function PageEditor({doc,index,save,cancel}){
@@ -344,7 +373,7 @@ export function Library({go,store,course,chapter}){
    {controls}
    <span className="grow"/>
    <button title="检索讲义" onClick={()=>toggle('search')}><Search/></button>
-   {(batch.recoverable||batch.job?.running||p&&!doc.src&&/\.pdf$/i.test(doc.name))&&<button title="批量识别" onClick={()=>toggle('batch')}>OCR {batch.job?.running?batch.job.completed+'/'+batch.job.count:batch.recoverable?'· 可恢复':batch.saved.find(e=>e.doc===doc)?.job.status==='Failed'?'· 部分失败':doc?.pages.some(needsOcr)?'':'✓'}</button>}
+   {(batch.recoverable||batch.job?.running||p&&!doc.src&&/\.pdf$/i.test(doc.name))&&<button title="批量识别" onClick={()=>toggle('batch')}>OCR {batch.job?.running?batch.job.completed+'/'+batch.job.count:batch.recoverable?'· 可恢复':''}</button>}
    {p&&<button title="页面关联"  onClick={()=>toggle('info')}><Info/></button>}
    <button title="用户设置" onClick={()=>go('settings')}><Settings/></button>
    <button className="upload" aria-expanded={panel==='upload'} onClick={()=>toggle('upload')}><Upload/>导入讲义</button>
@@ -379,6 +408,10 @@ export function Library({go,store,course,chapter}){
    </div>}
    {panel==='upload'&&<div className="importBar">
     <UploadField busy={busy} submit={async file=>{const d=await add(file);if(d){Q('');T('');F('');D('');choose(d)}}}/>
+    <PasteForm busy={store.busy} submit={async({file,metadata})=>{
+     const d=await add(file,course,chapter,'用户个人笔记',false,metadata)
+     if(d){Q('');T('');F('');D('');choose(d)}
+    }}/>
     <p className="note">PDF / DOCX / TXT / Markdown · 自动分析并保存</p>
    </div>}
    {panel==='classification'&&doc&&!doc.src&&<ClassificationCard key={doc.id+':'+doc.classificationUpdated} doc={doc} save={store.updateClassification}/>}
@@ -390,11 +423,13 @@ export function Library({go,store,course,chapter}){
    {query&&<article className="results"><h3>检索结果 · {results.length}</h3>
    {results.slice(0,shown).map(({d,i,term,pos,excerpt,adjacent,chunk,relevance,method})=><div className="resultRow" key={chunk?.fragmentId||d.id+':'+i}>
     <button onClick={()=>choose(d,i,term,pos)}><b>{d.name} · {locate(d,i)}{adjacent!=null&&" · 跨页命中"}</b>
-    <small>{d.pages[i].corrected?'校对文本 · ':''}{store.evidence.get(d.id)?.[i]?.status} · {chunk?.chapter||courses[d.course].chapters[d.chapter]} · {d.type} · {relevance} · {method||'关键词'}</small>{excerpt}</button>
+    <small>{d.pages[i].corrected?'校对文本 · ':''}{store.evidence.get(d.id)?.[i]?.status==='识别存疑'?'识别存疑 · ':''}{chunk?.chapter||courses[d.course].chapters[d.chapter]} · {d.type} · {relevance} · {method||'关键词'}</small>{excerpt}</button>
+    {chunk&&<a title="围绕命中片段提问" href={url('',{doc:d.id,revision:documentVersion(d),course:d.course,chapter:d.chapter,p:i+1,hit:chunk.fragmentId})} target="_blank" rel="noopener">提问</a>}
     <a title="新标签页打开" onClick={()=>useEvent("documents",d.id,"search",d.createdAt||d.file?.lastModified)} href={readLink(d,i,term,pos)} target="_blank" rel="noopener">↗</a>
    </div>)}
    {shown<results.length&&<button onClick={()=>show(shown+60)}>显示更多结果</button>}</article>}</>}
    {panel==='info'&&p&&<div className="related">
+   {doc.sourceType==='Pasted Text'&&<PastedDetails key={doc.id} doc={doc} save={store.updateClassification}/>}
    <Evidence result={store.evidence.get(doc.id)?.[page]} docs={docs} choose={choose} page={p}/>
    <details><summary>提取文本与修正</summary><div className="note">{labels[pageInfo(p).status]} · {pageInfo(p).chars} 字 ·  {p.ocr?'自动识别':pageInfo(p).quality}</div>
    {!doc.src&&/\.pdf$/i.test(doc.name)&&<button disabled={busy} title="校对本页" onClick={()=>{Edit({doc,index:page});L('edit')}}>识别与校对本页</button>}

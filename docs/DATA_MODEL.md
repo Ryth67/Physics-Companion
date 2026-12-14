@@ -29,3 +29,7 @@ ZIP schema 1 包含 manifest.json、manifest.sha256、learning.json、docs/N/{or
 ## v0.8.3 讲义自动分类
 
 现有讲义对象可附带可选的 documentTitle、outline、classification 和 classificationUpdated。classification.schema 为 1，数据含 primary、fields、headings（1 起始页码与标题）、chapter（可选人工章节）、terms、confidence、status、method 和 ocrRemaining。classificationUpdated 是分类并发检查标记。分类修改保留既有 course/chapter/type 路由字段、原文件、revision 及片段 ID。ZIP 兼容无分类字段的旧数据。
+
+## v0.9.2 工作区
+
+粘贴资料复用 Markdown File，sourceType 为 Pasted Text，sourceNote 只记录自述，documentTitle 与 name 可改。保留原有分类、主键、版本与 ZIP schema 1。段落采用一基定位，片段记录段内偏移。hit 是可选的检索片段 ID，步骤焦点只在当前会话内存中使用。OCR 页可附 ocrAttempts（尺寸、文本、可选置信度、异常或错误），ocrIssues 和 ocrConfidence，人工修改另写 corrections。旧字段缺失时不补造记录。pc-auto-classification 是独立的本地开关，off 表示关闭。

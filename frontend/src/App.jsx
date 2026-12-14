@@ -1,3 +1,4 @@
+import {questionContext} from './contextBuilder'
 import {reviewEnabled,reviewKey} from './classification'
 import {ConfirmRemoval,SortMenu} from './Manage'
 import {clearUsage,readUsage,sorted,useEvent,savedSort,saveSort} from './usage'
@@ -10,7 +11,7 @@ import 'katex/dist/katex.min.css'
 import './style.css'
 import {courses,modes,levels,question} from './data'
 import {Editor,PromptSettings,preferences} from './Prompts'
-import {currentSource,resolveCitations,sourceFor,buildInstruction,localAnswer,requestAI} from './tutor'
+import {currentSource,resolveCitations,buildInstruction,localAnswer,requestAI} from './tutor'
 import {Context,remember,saved,save} from './Context'
 import {url,params,documentVersion} from './search'
 import {locate,recognizeAttachment} from './documents'
@@ -18,7 +19,7 @@ import {Library,useDocuments} from './Library'
 import Reader,{Citation} from './Reader'
 import {Rich,formulas} from './Rich'
 
-function NetworkPage({params,history,docs,open}){
+function NetworkPage({params,history,docs,open,ask}){
  const records=new Map(Object.values(notebooks()).map(record=>[record.id,record]))
  for(const chat of Object.values(history)){
   for(const item of chat.messages){
@@ -39,7 +40,7 @@ function NetworkPage({params,history,docs,open}){
  const step=Number.isInteger(rawStep)&&data.paths[path].steps[rawStep]?rawStep:undefined
  return <article className="networkPage"><div className="inner">
   <a className="link" href={url("knowledge-network")}>所有专题</a>
-  <Construction recordId={params.id} question={record.question} data={data} refs={refs} docs={docs} open={open} networkPage initialPath={path} initialStep={step}/>
+  <Construction ask={ask} recordId={params.id} question={record.question} data={data} refs={refs} docs={docs} open={open} networkPage initialPath={path} initialStep={step}/>
  </div></article>
 }
 
@@ -62,7 +63,7 @@ function Preferences({prefs,update,store,warning}){
  {Object.entries({provider:'API Provider',url:'API Base URL',normal:'Default Model',advanced:'Advanced Model'}).map(([key,label])=><label key={key}>{label}<input placeholder={key==='normal'?'后端默认模型':undefined} value={prefs[key]} onChange={e=>update(key,e.target.value)}/></label>)}
  <p>API Key 和实际 Base URL 仅由后端环境变量提供。服务商和地址字段仅作预览。</p>
  <label>启用在线 AI<input type="checkbox" checked={!!prefs.live} disabled={globalThis.location?.protocol==='file:'} onChange={e=>update('live',e.target.checked)}/></label>
- <p className="note">通过 start-ai.cmd 启动后使用。开启后，发送问题会将问题、本会话最近六轮在线问答、偏好和匹配片段与章节信息（自动跨课程检索，常规最多 2200 字符，复杂问题最多 4400 字符）发至后端配置的模型服务。复核可能再调用一次，优化提示词也会调用模型，均可能产生费用。统计暂未接入。</p>
+ <p className="note">通过 start-ai.cmd 启动后使用。开启后，发送问题会将问题、本会话最近一轮在线问答（指代追问最多四轮）、相关推导步骤、偏好和匹配片段与章节信息（自动跨课程检索，常规最多 2200 字符，复杂问题最多 4400 字符）发至后端配置的模型服务。复核可能再调用一次，优化提示词也会调用模型，均可能产生费用。统计暂未接入。</p>
  <hr/><h2>学习偏好</h2>
  <label>AI 辅助分类与复核<input type="checkbox" checked={auto} onChange={e=>{
   window.localStorage.setItem(reviewKey,e.target.checked?'on':'off')
@@ -111,11 +112,11 @@ export default function App(){
   if(!initial.doc||page==='knowledge')return previous
   const prior=saved('questions',[]).find(v=>v.id===initial.id)
   return {...previous,[conversation]:{lesson:false,draft:prior?.q||(initial.id==='sample'?question:''),messages:[],attachment:initial.doc,revision:initial.revision,page:Number(initial.p)-1,
-   pinned:initial.pages?.split(',').slice(0,8).map(n=>Number(n)-1),
+   hit:initial.hit,pinned:initial.pages?.split(',').slice(0,8).map(n=>Number(n)-1),
    selection:initial.length?{offset:Number(initial.start),length:Number(initial.length)}:null}}
  }),[past,Past]=useState(()=>saved('past',[])),[show,Y]=useState(false)
  const [chatSort,ChatSort]=useState(()=>savedSort('conversations')),[marked,Mark]=useState([]),[removal,Removal]=useState(null),[historyStatus,HistoryStatus]=useState('')
- const scroll=useRef(),input=useRef(),attachment=useRef(),store=useDocuments()
+ const focus=useRef(),scroll=useRef(),input=useRef(),attachment=useRef(),store=useDocuments()
  const key=conversation
  const chat=history[key]??{messages:[],draft:''}
  const home=!chat.messages.length&&!pending
@@ -151,7 +152,7 @@ export default function App(){
  }
  function select(c,h,id=c+'-'+h){if(abort.current)return;useEvent('conversations',id,'open');Conversation(id);C(c);H(h);Image(null);EditTurn(false);E('');go('')}
  function open(doc,i,term=""){useEvent('documents',doc.id,'open',doc.createdAt||doc.file?.lastModified);R(previous=>({doc,start:i,term,request:(previous?.request??0)+1}))}
- function reset(replacement={lesson:false,messages:[],draft:'',once:null,attachment:null,revision:null,page:null,pinned:null,selection:null}){
+ function reset(replacement={lesson:false,messages:[],draft:'',once:null,attachment:null,hit:null,revision:null,page:null,pinned:null,selection:null}){
   J(false)
   Image(null);E('');toggleRail(false);EditTurn(false)
   const next=course+'-'+chapter+':'+crypto.randomUUID()
@@ -212,7 +213,12 @@ export default function App(){
   Mark([]);Removal(null);HistoryStatus('已删除所选对话，个人推导已保留。')
  }
  const last=latest?.q||''
- async function send(deep=false,explicit='',retry=false,construction=false){
+ function askStep(step,position){
+  Notebook(null)
+  if(page)go('')
+  send(false,step.question||'为什么这一步可以这样处理？'+step.goal,false,false,position)
+ }
+ async function send(deep=false,explicit='',retry=false,construction=false,position){
   const q=explicit||chat.draft.trim()||(deep?last:'')
   if(!store.ready){E("正在载入本地讲义，请稍后发送");return}
   if(!q||abort.current||editing||image?.busy)return
@@ -220,9 +226,11 @@ export default function App(){
   const docs=store.docs
   const turns=retry||editTurn&&!explicit?chat.messages.slice(0,-1):chat.messages
   const previous=turns.at(-1)
-  const follow=previous?.docId&&!chat.attachment&&((deep&&!chat.draft.trim())||/^(那|这里|这一步|继续|再解释|上面)/.test(q))
-  const source=sourceFor(docs,construction?{...chat,deep:true}:follow&&docs.some(d=>d.id===previous.docId&&documentVersion(d)===previous.revision)?{...chat,deep,attachment:previous.docId,page:previous.i}:{...chat,deep},q)
-  const expected=follow?previous.revision:chat.attachment?chat.revision:null
+  const active=position?{...position,explicit:true}:focus.current?.key===key&&turns.some(t=>t.id===focus.current.recordId&&t.construction===focus.current.data)?focus.current:null
+  const context=questionContext(docs,{...chat,course,chapter,messages:turns,deep:construction||deep,repeat:deep&&!chat.draft.trim()},q,active)
+  const {source,follow}=context
+  const expected=chat.revision
+  if(context.invalid&&chat.attachment){E('定位已失效，请重新选择资料');return}
   if(chat.attachment&&!source.d){
    E('资料已移除或所选页没有可提取文本，请检查页码与解析状态')
    return
@@ -235,7 +243,7 @@ export default function App(){
   const message={id:crypto.randomUUID(),format,q,deep,style,level,model:model||(prefs.live?'后端默认':'deepseek-chat'),docId:source.d?.id,i:source.i,repeat:deep&&!explicit&&!chat.draft.trim(),step:chat.messages.filter(m=>m.style===2&&!m.deep).length,live:prefs.live}
   const once=retry?latest?.once:explicit?null:chat.once||(!chat.draft.trim()&&deep?chat.messages.at(-1)?.once:null)
   message.once=once
-  const instruction=[buildInstruction(message),image?.text?'用户图片的本机 OCR 转录，字符可能有误：\n'+image.text.slice(0,2000):'',source.fragments.some(f=>docs.find(d=>d.id===f.docId)?.pages[f.page-1].corrected)?'部分片段为用户校对转录，请核对符号，不得声称已验证原始图像。':'',follow?'上一问：'+previous.q.slice(0,350)+'\n上一答：'+previous.content.slice(0,550):'',once?'':preferences(course),'若有冲突，单次要求优先于课程偏好，课程偏好优先于全局偏好。'].filter(Boolean).join('\n')
+  const instruction=[buildInstruction(message),context.instruction,source.fragments.some(f=>store.evidence.get(f.docId)?.[f.page-1]?.status==='识别存疑')?'识别存疑，涉及公式时说明不确定性，不得将推测作为原文。':'',image?.text?'用户图片的本机 OCR 转录，字符可能有误：\n'+image.text.slice(0,2000):'',source.fragments.some(f=>docs.find(d=>d.id===f.docId)?.pages[f.page-1].corrected)?'部分片段为用户校对转录，请核对符号，不得声称已验证原始图像。':'',follow&&!previous.live?'上一问：'+previous.q.slice(0,350)+'\n上一答：'+previous.content.slice(0,550):'',once?'':preferences(course),'若有冲突，单次要求优先于课程偏好，课程偏好优先于全局偏好。'].filter(Boolean).join('\n').slice(0,8000)
   message.preferences=once||preferences(course)
   E('');Preview('')
   const controller=new AbortController()
@@ -243,7 +251,7 @@ export default function App(){
   DraftQuestion(q)
   try{
    if(prefs.live)W(key)
-   const history=turns.filter(turn=>turn.live).slice(-6).flatMap(turn=>[
+   const history=turns.filter(turn=>turn.live).slice(follow?-4:-1).flatMap(turn=>[
     {role:'user',content:(turn.once||turn.q).slice(0,4000)},
     {role:'assistant',content:turn.content.slice(0,4000)}
    ])
@@ -262,12 +270,13 @@ export default function App(){
    const formulaNotes=(result.formula_notes||[]).filter(n=>renderedFormulas.includes(n.formula))
    Object.assign(message,{construction:result.construction,constructionNotice:result.construction_notice,citationReview:result.citation_review?.map(item=>({...item,docName:docs.find(doc=>doc.id===item.docId)?.name})),formulaNotes,content:result.answer,suggestions:result.suggestions,checks:result.checks,basis:prefs.live&&!references.some(r=>r.quote)?'无讲义依据 · 模型知识':result.basis,retried:result.retried,references,
     covered:new Set(references.filter(ref=>ref.quote).map(ref=>ref.docId)).size,docId:primary?.docId,i:primary?primary.page-1:undefined,revision:primary?.revision})
+   if(message.construction||!follow&&!position)focus.current=null
    remember(message)
    useEvent('conversations',key,'turn',chat.createdAt)
    for(const id of new Set(references.filter(ref=>ref.quote).map(ref=>ref.docId))){
     useEvent('documents',id,'cite',docs.find(doc=>doc.id===id)?.createdAt)
    }
-   patch({createdAt:chat.createdAt||Date.now(),draft:'',once:null,attachment:null,revision:null,page:null,pinned:null,selection:null,messages:[...turns,message]})
+   patch({createdAt:chat.createdAt||Date.now(),draft:'',once:null,attachment:null,hit:null,revision:null,page:null,pinned:null,selection:null,messages:[...turns,message]})
    Image(null);EditTurn(false)
    requestAnimationFrame(()=>{if(message.construction)Array.from(scroll.current?.querySelectorAll('.construction')||[]).at(-1)?.scrollIntoView?.({block:'start'})
     else if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight})
@@ -315,7 +324,7 @@ export default function App(){
   <button disabled={!!pending} aria-label={'删除对话 '+item.name} onClick={()=>Removal({items:[item],stage:1})}>删除</button>
  </div>)}</aside>}
  {page==='settings'&&<Preferences store={store} warning={backupWarning} prefs={prefs} update={update}/>}
- {page==='knowledge-network'&&<NetworkPage params={params()} history={history} docs={store.docs} open={open}/>}
+ {page==='knowledge-network'&&<NetworkPage ask={pending?null:askStep} params={params()} history={history} docs={store.docs} open={open}/>}
  {page==='knowledge'&&<Library go={go} course={course} chapter={chapter} store={store} open={open} study={select}/>}
  <section className={home?"workspace home":"workspace conversation"} hidden={!!page}>
  <article ref={scroll} hidden={home}><div className="inner">
@@ -338,7 +347,7 @@ export default function App(){
  </details>}
  {m.constructionNotice&&<p className="note" role="status">{m.constructionNotice}</p>}
  {m.construction&&<Construction key={m.id} question={m.q} recordId={m.id} data={m.construction} refs={m.references}
-  docs={store.docs} open={open} ask={pending?null:step=>send(false,step.question||('请进一步解释「'+m.construction.topic+'」的这一推导步骤：'+step.goal+'。已知条件：'+step.conditions+'。所用公式：'+step.formula+'。为什么可以做这个变换？').slice(0,4000))}/>}
+  docs={store.docs} open={open} onFocus={position=>{focus.current={...position,key}}} ask={pending?null:askStep}/>}
  {m.checks?.length>0&&<details className="note mathChecks">
   <summary>数学检查 · {m.checks.some(c=>c.status==='存在不一致')?'存在不一致':m.checks.every(c=>c.status==='无法自动验证')?'无法自动验证':m.checks.length+' 项'}</summary>
   {m.checks.map((check,n)=><p key={n}><strong>{check.kind} · {check.status}</strong><br/><code>{check.expression}</code><br/>{check.detail}</p>)}
@@ -374,7 +383,7 @@ export default function App(){
  </div>}
  <div className="composer">
  {image&&<p className="note">{image.name} · {image.busy?'本机识别中':image.text?'已提取图片文字':'识别失败'} <button disabled={image.busy||pending} onClick={()=>Image(null)}>移除图片</button></p>}
- {chat.attachment&&<button onClick={()=>patch({attachment:null,revision:null,page:null,pinned:null,selection:null})}>{attached?.name||'材料已移除'}{chat.pinned?.length>1?' · 第 '+chat.pinned.map(n=>n+1).join('、')+' 页':Number.isInteger(chat.page)&&selectedPage?' · '+locate(attached,chat.page):''}<X/></button>}
+ {chat.attachment&&<button onClick={()=>patch({attachment:null,hit:null,revision:null,page:null,pinned:null,selection:null})}>{attached?.name||'材料已移除'}{chat.pinned?.length>1?' · 第 '+chat.pinned.map(n=>n+1).join('、')+' 页':Number.isInteger(chat.page)&&selectedPage?' · '+locate(attached,chat.page):''}<X/></button>}
  {chat.selection&&selectedPage&&documentVersion(attached)===chat.revision&&<details open><summary>已选片段</summary><div className="chosenText">{(selectedPage.raw??selectedPage.text).slice(chat.selection.offset,chat.selection.offset+chat.selection.length)}</div></details>}
  {(store.busy||chat.attachment||store.status.startsWith('解析失败'))&&<div className="note">{store.status}</div>}
  {error&&<div role="alert">{error}</div>}
@@ -400,12 +409,12 @@ export default function App(){
  {pending?<button onClick={()=>abort.current?.abort()}>停止生成</button>:<button className="send" disabled={editing||!!pending} aria-label="发送问题" title="发送" onClick={()=>send()}><ArrowUp/></button>}</div></div>
  <small className="connection">{prefs.live?(network.loading?'正在检查本地服务':network.configured?(network.connected?'DeepSeek 在线':'DeepSeek 已配置')+' · 发送时使用匹配摘录':network.detail):network.detail&&location.protocol==='file:'?network.detail:'离线检索'} · Shift + Enter 换行</small></footer>
  </section>
- {!page&&rail&&latest&&!reader&&<Context chat={chat} docs={store.docs} open={open} close={()=>toggleRail(false)}/>}
+ {!page&&rail&&latest&&!reader&&<Context ask={pending?null:formula=>{toggleRail(false);send(false,'上面公式 $'+formula+'$ 的来源和适用条件是什么？')}} chat={chat} docs={store.docs} open={open} close={()=>toggleRail(false)}/>}
  {notebook&&!page&&<aside className="constructionNotebook">
   <button onClick={()=>Notebook(null)}>关闭个人推导</button>
   <Construction key={notebook.id+':'+notebook.pathIndex} recordId={notebook.id} question={notebook.question}
    data={{...notebook.data,recommended:notebook.pathIndex+1}} refs={notebook.refs} docs={store.docs} open={open}
-   ask={pending?null:step=>{Notebook(null);send(false,step.question||'解释「'+notebook.data.topic+'」中这一步：'+step.goal+'。成立条件：'+step.conditions)}}/>
+   ask={pending?null:askStep}/>
  </aside>}
  {reader&&!store.docs.includes(reader.doc)&&<aside><button onClick={()=>R(null)}>关闭</button>引用已失效 · 文档已更新或删除</aside>}
  {reader&&store.docs.includes(reader.doc)&&<Reader key={reader.doc.id+':'+reader.request} {...reader} close={()=>R(null)}/>}

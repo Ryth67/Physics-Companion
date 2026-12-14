@@ -122,7 +122,7 @@ function DerivationStep({step,index,refs,docs,open,ask,note,edit,model,focus}){
  </div>
 }
 
-export default function Construction({recordId,data,refs,docs,open,ask,question,networkPage=false,initialPath,initialStep}){
+export default function Construction({recordId,data,refs,docs,open,ask,onFocus,question,networkPage=false,initialPath,initialStep}){
  const [pathIndex,Path]=useState(initialPath??data.recommended-1)
  function conclusion(p){
   const steps=data.paths[p].steps
@@ -166,7 +166,8 @@ export default function Construction({recordId,data,refs,docs,open,ask,question,
  }
  const evidence={refs,docs,open}
  const showEvidence=numbers=><Evidence {...evidence} numbers={numbers||[]}/>
- function select(p,i){Path(p);Step(i);Status('')}
+ function locationOf(path,index){return {data,path,index,refs,recordId}}
+ function select(p,i){Path(p);Step(i);onFocus?.(locationOf(p,i));Status('')}
  function editOwn(i,key,value){
   edit({own:notes.own.map((node,n)=>n===i?{...node,[key]:value}:node)})
  }
@@ -201,7 +202,7 @@ export default function Construction({recordId,data,refs,docs,open,ask,question,
     {!networkPage&&<a className="link" href={networkUrl} target="_blank" rel="noopener">单独打开 ↗</a>}
    </div>
    <div className="studyChain">
-   {path.steps.map((step,i)=><DerivationStep key={pathIndex+':'+i} {...evidence} step={step} index={i} ask={ask} focus={()=>Step(i)} model={step.model||(i===path.steps.length-1?data.model:null)}
+   {path.steps.map((step,i)=><DerivationStep key={pathIndex+':'+i} {...evidence} step={step} index={i} ask={ask?step=>ask(step,locationOf(pathIndex,i)):null} focus={()=>{Step(i);onFocus?.(locationOf(pathIndex,i))}} model={step.model||(i===path.steps.length-1?data.model:null)}
     note={notes.steps?.[i]} edit={text=>edit({steps:{...notes.steps,[i]:text}})}/>)}
    {data.paths.length>1&&<details><summary>比较推导路径</summary>
     <Rich>{path.entry+' · '+data.recommendation}</Rich>

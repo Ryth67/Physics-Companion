@@ -89,6 +89,10 @@ function fields(text, fallback){
   if(latex.length)return latex
   return /^[a-zA-Zα-ωΑ-Ω][^=]{0,24}=\s*[^=\u4e00-\u9fff]{1,100}$/.test(line)?[line]:[]
  }))]
+ for(const m of text.matchAll(/\\\[([\s\S]*?)\\\]|\\\((.+?)\\\)|\$\$([\s\S]*?)\$\$/g)){
+  const formula=(m[1]||m[2]||m[3]||'').trim()
+  if(formula&&!formulas.includes(formula))formulas.push(formula)
+ }
  const title=heading||parts.find(line=>!/^[-—\s\d/]+$/.test(line))
  return {title:title?.replace(/^#+\s*/,'').slice(0,60)||fallback,
   formulas,formula:formulas[0],

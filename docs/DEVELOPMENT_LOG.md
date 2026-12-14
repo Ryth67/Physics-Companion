@@ -1,5 +1,12 @@
 # 开发日志
 
+## 2026-12-14 · v0.9.2 工作区，未发布
+
+- 基线 e44ba76。backend/app.py、前端 App、Construction、Context、Reader、contextBuilder 统一位置与意图判断，复用现有混合检索。Library、documents、evidence、archive、batch、style 增加粘贴资料和 OCR 尝试记录。更新包版本、README 和项目文档。
+- frontend 的 test.mjs、test-context.mjs 和 test-browser-context.mjs 覆盖交互、定位、降级与资料恢复。npm.cmd test、npm.cmd run build、npm.cmd run offline 均退出 0。单文件内嵌资源检查通过，Vite 大包警告仍在。
+- 独立临时 Edge 配置运行 node test-browser-context.mjs 退出 0。使用真实 IndexedDB 保存、重开、删除合成粘贴资料，混合 PDF 通过模拟 OCR 后进入模拟分类。仓库根目录 python -m unittest backend.test_app backend.test_providers backend.test_verification backend.test_construction 通过 30 项。
+- 意图采用规则，复杂指代仍可能误判。下一步用公开资料验证 Windows OCR 和真实 DeepSeek。v0.9.1 不补记正式验收。
+
 按时间倒序追加。每条记录包含日期/版本、改动、文件、技术决策、验证结果、已知问题和下一步。同步维护 [TODO](TODO.md)。
 
 ## 2026-12-14 · v0.8.3 智能讲义分类
