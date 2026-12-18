@@ -1,3 +1,4 @@
+from backend.providers import consent_id
 import json
 import unittest
 from copy import deepcopy
@@ -73,7 +74,7 @@ class ConstructionTests(unittest.TestCase):
         repaired["citations"][0]["quote"] = "orthogonality relations"
         complete.side_effect = [json.dumps(data), '{"repairs":[{"index":1,"quote":"orthogonality relations"}]}']
         client = TestClient(app, base_url="http://localhost")
-        result = client.post("/api/tutor", headers={"Origin":"http://localhost","X-Physics-Client":"workspace"},
+        result = client.post("/api/tutor", headers={"Origin":"http://localhost","X-Physics-Client":"workspace","X-Physics-Consent":"tutor:"+consent_id()},
                              json=dict(question="展开方波", construction=True, fragments=[
                                  dict(docId="real", revision="v1", fragmentId="fragment", page=3, offset=0,
                                       excerpt="orthogonality relations")
@@ -119,7 +120,7 @@ class PartialConstructionTests(unittest.TestCase):
 
     def call(self, stream=False):
         client = TestClient(app, base_url="http://localhost")
-        return client.post("/api/tutor", headers={"Origin":"http://localhost","X-Physics-Client":"workspace"},
+        return client.post("/api/tutor", headers={"Origin":"http://localhost","X-Physics-Client":"workspace","X-Physics-Consent":"tutor:"+consent_id()},
                            json=dict(question="推导展开", construction=True, stream=stream, fragments=[
                                dict(docId="doc", revision="v1", page=3, fragmentId="p3", offset=0, excerpt="orthogonality relations")
                            ]))

@@ -151,7 +151,7 @@ $$\begin{matrix}\alpha&\beta\\1&2\end{matrix}$$`
  assert.equal(retrieve([lecture('short','mechanics','m = 10')],'m').length,1)
  assert.equal(retrieve([{...pair[0],pages:parsed.text}],'Physics course').length,0)
  console.log('Cross-page, cross-file, symbols, headers and short terms passed')
- const src=await api.getDocument({...pdfOptions,data:new Uint8Array(readFileSync('src/oscillator.pdf'))}).promise
+ const src=await api.getDocument({...pdfOptions,data:new Uint8Array(readFileSync('src/spring-demo.pdf'))}).promise
  assert.equal(src.numPages,3)
  const page=await src.getPage(2)
  assert.ok(matches(await pageText(page),'简谐振动的动力学方程'))
@@ -169,8 +169,7 @@ $$\begin{matrix}\alpha&\beta\\1&2\end{matrix}$$`
  await act(async()=>root.render(createElement(App)))
  assert.ok(el('.welcome'))
  await click('[title=用户设置]')
- assert.equal(el('input[type=checkbox]').checked,true)
- await click('input[type=checkbox]')
+ assert.equal(el('input[type=checkbox]').checked,false)
  await click('.brand')
  await change('textarea','为什么简谐振动中，加速度总是与位移方向相反？')
  await click('.send')
@@ -215,10 +214,10 @@ $$\begin{matrix}\alpha&\beta\\1&2\end{matrix}$$`
   await click('.levels button:nth-child('+(i+1)+')')
   await change('textarea','**问题** '+name)
   await click('.send')
-  assert.ok(el('article').textContent.includes('deepseek-chat · '+name))
+  assert.ok(el('article').textContent.includes('离线检索 · '+name))
  }
  await click('.deep')
- assert.match(el('article').textContent,/deepseek-reasoner/)
+ assert.match(el('article').textContent,/本地深入阅读/)
  assert.equal(el('[aria-pressed=true]').textContent,'Expert')
  assert.equal(el('[aria-label=当前课程]'),null)
  const landing=el('.libraryLink')
@@ -234,7 +233,7 @@ $$\begin{matrix}\alpha&\beta\\1&2\end{matrix}$$`
  await click('[title=加入提问页]')
  const multi=new URL(el('.tools a').href)
  assert.equal(multi.searchParams.get('pages'),'2,3')
- assert.equal(multi.searchParams.get('revision'),'sample-v1')
+ assert.equal(multi.searchParams.get('revision'),'spring-demo-v2')
  await click('[title=清空提问页]')
  await click('.centerReader [title=上一页]')
  await click('[title=适应高度]')
@@ -340,7 +339,7 @@ $$\begin{matrix}\alpha&\beta\\1&2\end{matrix}$$`
  assert.equal(window.localStorage.getItem('pc-global'),'"简洁"')
  assert.equal(window.localStorage.getItem('pc-course0'),'"增加推导"')
  await click('.brand')
- assert.match(el('article').textContent,/deepseek-reasoner/)
+ assert.match(el('article').textContent,/本地深入阅读/)
  await act(async()=>root.unmount())
  window.history.pushState(null,'','/knowledge?doc=sample&p=1&revision=obsolete')
  const staleView=createRoot(document.getElementById('root'))
@@ -350,12 +349,14 @@ $$\begin{matrix}\alpha&\beta\\1&2\end{matrix}$$`
  await act(async()=>staleView.unmount())
  // Open an independently mounted Tutor from the cited page and continue from it.
  window.history.pushState(null,'','/?doc=sample&p=3&course=0&chapter=4')
+ const originalFetch=globalThis.fetch
+ globalThis.fetch=async url=>url==='/api/status'?Response.json({configured:true,destination:'demo',host:'test',model:'deepseek-flash'}):originalFetch(url)
  const linked=createRoot(document.getElementById('root'))
  await act(async()=>linked.render(createElement(App)))
  assert.match(el('.composer').textContent,/第 3 页/)
  assert.equal(el('[aria-label=回答模式]'),null)
  await click('[title=用户设置]')
- await click('input[type=checkbox]')
+ assert.equal(el('input[type=checkbox]').checked,false)
  await click('.brand')
  await change('textarea','如何求周期？')
  await click('.send')
@@ -366,7 +367,6 @@ $$\begin{matrix}\alpha&\beta\\1&2\end{matrix}$$`
  await click('[title=用户设置]')
  await click('input[type=checkbox]')
  await click('.brand')
- const originalFetch=globalThis.fetch
  const calls=[]
  globalThis.fetch=async (url,options)=>{
   if(url==='/api/status')return Response.json({configured:true})
@@ -399,7 +399,8 @@ $$\begin{matrix}\alpha&\beta\\1&2\end{matrix}$$`
  assert.equal(calls[1].question,'改写提问')
  assert.ok(calls[1].fragments[0].excerpt.includes('振动周期'))
  await click('.deep')
- assert.equal(calls[2].model,'deepseek-reasoner')
+ assert.equal(calls[2].deep,true)
+ assert.equal(calls[2].model,'deepseek-flash')
  assert.deepEqual(calls[2].history.map(turn=>turn.content),['改写提问','在线测试回答'])
  globalThis.fetch=async (url, options)=>{
   if(url==='/api/status')return Response.json({configured:true})

@@ -1,3 +1,4 @@
+from backend.providers import consent_id
 import json
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -28,7 +29,7 @@ class VerificationTests(unittest.TestCase):
     def test_retry(self, call):
         call.side_effect=[json.dumps({"answer":"$2+2=5$"}),json.dumps({"answer":"$2+2=4$"})]
         response=TestClient(app,base_url="http://localhost").post("/api/tutor",
-            headers={"X-Physics-Client":"workspace","Origin":"http://localhost"},
+            headers={"X-Physics-Client":"workspace","X-Physics-Consent":"tutor:"+consent_id(),"Origin":"http://localhost"},
             json={"question":"计算"})
         data=response.json()
         self.assertTrue(data["retried"])
@@ -38,7 +39,7 @@ class VerificationTests(unittest.TestCase):
     def test_unresolved_after_retry(self, call):
         call.return_value=json.dumps({"answer":"$2+2=5$","_verified":[{"status":PASS}]})
         response=TestClient(app,base_url="http://localhost").post("/api/tutor",
-            headers={"X-Physics-Client":"workspace","Origin":"http://localhost"},
+            headers={"X-Physics-Client":"workspace","X-Physics-Consent":"tutor:"+consent_id(),"Origin":"http://localhost"},
             json={"question":"计算"})
         self.assertEqual(call.await_count,2)
         self.assertEqual(response.json()["checks"][0]["status"],FAIL)

@@ -1,3 +1,4 @@
+import {allowed,consent} from './access.js'
 const profiles={
  '光学':['干涉|interference','衍射|diffraction|fraunhofer','偏振|polarization|polarisation','波片|wave plate|waveplate|retardation','折射|refraction','惠更斯|huygens','光栅|grating','相干|coherence','折射率|refractive index','光程|optical path','sinc|sinθ','爱里斑|爱里圆|airy disk','单缝|single slit','波前|wavefront','菲涅耳|菲涅尔|fresnel'],
  '数学物理方法':['傅里叶|傅立叶|fourier','正交|orthogonality','积分变换|频域|空间频率|integral transform|spatial frequency','格林函数|green function','留数|residue','贝塞尔|bessel','勒让德|legendre','分离变量|separation of variables','边值问题|boundary value','斯特姆|sturm','本征函数|eigenfunction','展开系数|频谱|fourier coefficient|frequency spectrum'],
@@ -76,10 +77,7 @@ export function validClassification(value){
   Array.isArray(value.terms)&&value.terms.every(term=>typeof term==='string')&&(value.chapter==null||typeof value.chapter==='string')
 }
 
-export const reviewKey='pc-auto-classification'
-export function reviewEnabled(){
- try{return window.localStorage.getItem(reviewKey)!=='off'}catch{return false}
-}
+export const reviewEnabled=()=>allowed('classify')
 export async function automaticReview(doc,enabled=reviewEnabled()){
  const local=doc.classification
  if(!enabled||local?.method!=='local'||!['pending','auto'].includes(local.status))return local
@@ -94,7 +92,7 @@ export async function refineClassification(doc,local){
  const count=Math.min(12,readable.length)
  if(!count)return local
  const excerpts=Array.from({length:count},(_,i)=>excerpt(readable[Math.round(i*(readable.length-1)/Math.max(1,count-1))].text))
- const result=await fetch('/api/classify',{method:'POST',headers:{'Content-Type':'application/json','X-Physics-Client':'workspace'},
+ const result=await fetch('/api/classify',{method:'POST',headers:{...consent('classify'),'Content-Type':'application/json','X-Physics-Client':'workspace'},
   signal:AbortSignal.timeout(25000),body:JSON.stringify({title:excerpt(doc.documentTitle||doc.name).slice(0,160),headings:local.headings.slice(0,20).map(h=>excerpt(h.title).slice(0,120)),excerpts})})
  if(!result.ok)throw Error('在线复核不可用，已保留本地分类')
  const ai=await result.json()

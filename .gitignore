@@ -10,7 +10,6 @@ uploads/
 *.docx
 .venv/
 __pycache__/
-!frontend/src/oscillator.pdf
 
 # Only the empty root template is public
 !/.env.example
@@ -64,3 +63,14 @@ Desktop.ini
 physics-companion-*.zip
 *.onnx
 *.safetensors
+
+# Release candidates, generated QA results and local exports
+/output/
+/release/
+*.zip
+*.7z
+*.pptx
+*.jks
+*.p8
+/private/
+!/frontend/src/spring-demo.pdf

@@ -2,7 +2,7 @@ import {bookmark,lectureAt,promptChoices,studyContext,validReading} from './lect
 import {learningPlan,recordTurn,studyIndex} from './adaptive'
 import LearningRecords from './LearningRecords'
 import {questionContext} from './contextBuilder'
-import {reviewEnabled,reviewKey} from './classification'
+import {allowed,bindService,choose,consent} from './access'
 import {ConfirmRemoval,SortMenu} from './Manage'
 import {clearUsage,readUsage,sorted,useEvent,savedSort,saveSort} from './usage'
 import {SourceQuote} from './SourceQuote'
@@ -12,6 +12,8 @@ import React,{useEffect,useRef,useState} from 'react'
 import {Atom,Library as Books,ArrowUp,Settings,Paperclip,Sigma,History,SquarePen,ArrowLeft,X} from 'lucide-react'
 import 'katex/dist/katex.min.css'
 import './style.css'
+import license from '../../LICENSE?raw'
+import notices from '../../THIRD_PARTY_NOTICES.txt?raw'
 import {courses,modes,levels,question} from './data'
 import {Editor,PromptSettings,preferences} from './Prompts'
 import {quotePosition,currentSource,resolveCitations,buildInstruction,localAnswer,requestAI} from './tutor'
@@ -63,33 +65,45 @@ function route(){
  const path=loc?.protocol==='file:'?loc.hash.slice(1).split("?")[0]:loc?.pathname
  return ['/knowledge','/settings','/knowledge-network'].includes(path)?path.slice(1):''
 }
-const defaults={live:globalThis.location?.protocol!=='file:',provider:'DeepSeek',url:'https://api.deepseek.com',normal:'',advanced:'deepseek-reasoner',level:1,style:0,dark:false}
-function Preferences({prefs,update,store,warning}){
- const [auto,Auto]=useState(reviewEnabled)
- useEffect(()=>{
-  const refresh=()=>Auto(reviewEnabled())
-  window.addEventListener('storage',refresh)
-  return ()=>window.removeEventListener('storage',refresh)
- },[])
+const defaults={normal:'',advanced:'deepseek-flash',level:1,style:0,dark:false}
+function Preferences({prefs,update,store,warning,network,grant}){
+ const [checking,check]=useState(false)
+ const [result,show]=useState('')
+ async function diagnose(){
+  check(true)
+  try{
+   const res=await fetch('/api/check-connection',{method:'POST',headers:{...consent('check'),'X-Physics-Client':'workspace'},signal:AbortSignal.timeout(30000)})
+   const data=await res.json()
+   show(data.connected?'连接成功 · 后端默认模型已响应':data.detail||'请检查模型配置')
+  }catch{show('连接失败或超时，请检查本地服务与网络')}
+  finally{check(false)}
+ }
  return <article><div className="inner preferences">
- <h1>用户设置</h1><p className="note">配置仅在当前标签页生效。本地服务入口默认使用在线 AI。</p>
- <h2>AI 配置</h2>
- {Object.entries({provider:'API Provider',url:'API Base URL',normal:'Default Model',advanced:'Advanced Model'}).map(([key,label])=><label key={key}>{label}<input placeholder={key==='normal'?'后端默认模型':undefined} value={prefs[key]} onChange={e=>update(key,e.target.value)}/></label>)}
- <p>API Key 和实际 Base URL 仅由后端环境变量提供。服务商和地址字段仅作预览。</p>
- <label>启用在线 AI<input type="checkbox" checked={!!prefs.live} disabled={globalThis.location?.protocol==='file:'} onChange={e=>update('live',e.target.checked)}/></label>
- <p className="note">通过 start-ai.cmd 启动后使用。开启后，发送问题会将问题、本会话最近一轮在线问答（指代追问最多四轮）、相关推导步骤、偏好和匹配片段与章节信息（自动跨课程检索，常规最多 2200 字符，复杂问题最多 4400 字符）发至后端配置的模型服务。复核可能再调用一次，优化提示词也会调用模型，均可能产生费用。统计暂未接入。</p>
+ <h1>用户设置</h1>
+ <h2>在线服务</h2>
+ {network.configured?<p>DeepSeek · {network.host} · {network.model}（后端默认）</p>:
+ <p role="status">{network.loading?'正在检查本机配置':network.detail}</p>}
+ {location.protocol!=='file:'&&<details open={!network.configured&&!network.loading}><summary>配置自己的 API Key</summary>
+ <p>在安装目录用文本编辑器打开 .env（没有时复制 .env.example），填写 DEEPSEEK_API_KEY，保存后重启本地服务并刷新。请勿把密钥发到对话中。无需密钥也能导入、检索和备份。</p></details>}
+ <p className="note">以下两项分别授权，保存在此浏览器。请先核对上方接收地址。模型服务可能收费，已发送的请求无法撤回。</p>
+ <label>在线 Tutor<input type="checkbox" checked={prefs.live} disabled={!network.configured} onChange={e=>grant('tutor',e.target.checked)}/></label>
+ <p className="note">发送问题、近期对话、学习线索、偏好、选中内容、相关推导、讲义片段及图片识别文本。提示词优化和引用复核也可能产生费用。</p>
+ <label>AI 辅助分类与复核<input type="checkbox" checked={allowed('classify')} disabled={!network.configured} onChange={e=>grant('classify',e.target.checked)}/></label>
+ <p className="note">导入时发送标题、最多 20 个章节标题及 12 段各至多 420 字符的摘录。短材料可能覆盖全文。不会发送文件或页面图片。关闭后仅本地分类。</p>
+ {network.configured&&<details><summary>模型与连接诊断</summary>
+ <p>模型选择仅在当前标签页生效。普通回答关闭思考模式，深度分析开启。地址和密钥仅由后端配置。</p>
+ {Object.entries({normal:'普通模型',advanced:'深度分析模型'}).map(([key,label])=><label key={key}>{label}<input placeholder={network.model} value={prefs[key]} onChange={e=>update(key,e.target.value)}/></label>)}
+ <p>单次测试会向上述服务发送固定短句“Reply OK”，可能计费，不含个人资料。</p>
+ <button disabled={checking} onClick={diagnose}>{checking?'测试中…':'发送测试请求'}</button> <span role="status">{result}</span></details>}
  <hr/><h2>学习偏好</h2>
- <label>AI 辅助分类与复核<input type="checkbox" checked={auto} onChange={e=>{
-  window.localStorage.setItem(reviewKey,e.target.checked?'on':'off')
-  Auto(e.target.checked)
- }}/></label>
- <p className="note">本地服务版导入时默认向配置的 DeepSeek 服务发送标题、章节标题和最多 12 段短摘录，可能产生费用。关闭后仅在本机分类。原文件与页面图像不会发送给模型。</p>
  <label>学习强度<Choices options={levels} value={prefs.level} set={n=>update('level',n)}/></label>
  <label>教学方式<Choices options={modes} value={prefs.style} set={n=>update('style',n)}/></label>
  <label>外观<Choices options={['浅色','深色']} value={Number(prefs.dark)} set={n=>update('dark',!!n)}/></label>
  <hr/><PromptSettings/><Backups refresh={store.refresh} warning={warning}/><hr/><h2>用量统计</h2>
  <table><thead><tr>{['模型名称','输入 Token','输出 Token','调用次数','估算费用'].map(t=><th key={t}>{t}</th>)}</tr></thead>
  <tbody>{[...new Set([prefs.normal,prefs.advanced])].map(m=><tr key={m}><td>{m||'未设置'}</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>)}</tbody></table>
+ <details><summary>Physics Companion 0.9.3-beta.1 · 开源许可与第三方声明</summary>
+ <pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{license+'\n'+notices}</pre></details>
  </div></article>
 }
 function Choices({options,value,set,label}){
@@ -98,23 +112,40 @@ function Choices({options,value,set,label}){
 export default function App(){
  const backupWarning=useSchedule()
  const [rail,toggleRail]=useState(false)
- const [page,P]=useState(route),[reader,R]=useState(null),[prefs,V]=useState(defaults)
+ const [page,P]=useState(route),[reader,R]=useState(null),[choices,V]=useState(defaults)
  const [initial]=useState(params)
  const c=courses[+initial.course]?+initial.course:0
  const h=courses[c].chapters[+initial.chapter]?+initial.chapter:c?0:4
  const [notebook,Notebook]=useState(null)
  const [network,N]=useState({loading:true})
+ const [,refresh]=useState(0)
+ const prefs={...choices,live:!!network.configured&&allowed('tutor')}
+ const [first,First]=useState(()=>{try{return !window.localStorage.getItem('pc-welcome-v1')}catch{return false}})
+ function welcome(settings){
+  First(false)
+  try{window.localStorage.setItem('pc-welcome-v1','seen')}catch{}
+  if(settings)go('settings')
+ }
+ function grant(purpose,on){
+  try{choose(purpose,on);refresh(v=>v+1)}
+  catch{window.alert('浏览器未能保存设置，请检查站点存储权限。')}
+ }
+ useEffect(()=>{
+  function sync(){refresh(v=>v+1)}
+  window.addEventListener('storage',sync)
+  return ()=>window.removeEventListener('storage',sync)
+ },[])
  const [editTurn,EditTurn]=useState(false)
  const [image,Image]=useState(null)
  const [draftQuestion,DraftQuestion]=useState('')
  const abort=useRef(null)
  useEffect(()=>{
-  if(location.protocol==='file:'){N({detail:'离线文件 · 使用 start-ai.cmd 接入 DeepSeek'});return}
+  if(location.protocol==='file:'){N({detail:'离线文件 · 在线功能请用 Windows 本地版'});return}
   const controller=new AbortController()
   fetch('/api/status',{signal:controller.signal}).then(r=>{
    if(!r.ok)throw Error()
    return r.json()
-  }).then(N).catch(()=>{if(!controller.signal.aborted)N({detail:'本地服务未连接，请启动 start-ai.cmd'})})
+  }).then(data=>{if(!controller.signal.aborted){bindService(data);N(data)}}).catch(()=>{if(!controller.signal.aborted)N({detail:'本地服务未连接，请启动 start-ai.cmd'})})
   return ()=>controller.abort()
  },[])
  const [conversation,Conversation]=useState(()=>c+'-'+h+':'+crypto.randomUUID())
@@ -161,7 +192,7 @@ export default function App(){
  const selectedPage=attached?.pages[chat.page]
  const {level,style}=prefs
  const format=chat.attachment?3:level===2?1:0
- function update(k,v){V({...prefs,[k]:v})}
+ function update(k,v){V({...choices,[k]:v})}
  function patch(data){S(old=>({...old,[key]:{...(old[key]??chat),...data}}))}
  useEffect(()=>{
   function change(){P(route());R(null);Y(false)}
@@ -312,7 +343,7 @@ export default function App(){
   if(plan&&!plan.continuing&&lecture)Object.assign(plan,{scope:lecture.scope,pageKey:lecture.pageKey,chapter:lecture.chapter,topic:lecture.topic,
    course:lecture.course,courseChapter:lecture.courseChapter,domain:lecture.domain||plan.domain})
   const model=deep?prefs.advanced:prefs.normal
-  const message={id:turnId,format,q,deep,style,level,model:model||(prefs.live?'后端默认':'deepseek-chat'),docId:source.d?.id,i:source.i,repeat:deep&&!explicit&&!chat.draft.trim(),step:chat.messages.filter(m=>m.style===2&&!m.deep).length,live:prefs.live}
+  const message={id:turnId,format,q,deep,style,level,model:prefs.live?(model||network.model):'离线检索',docId:source.d?.id,i:source.i,repeat:deep&&!explicit&&!chat.draft.trim(),step:chat.messages.filter(m=>m.style===2&&!m.deep).length,live:prefs.live}
   const once=retry?latest?.once:explicit?null:chat.once||(!chat.draft.trim()&&deep?chat.messages.at(-1)?.once:null)
   message.once=once
   const instruction=[buildInstruction(plan?{...message,style:0}:message),studyContext(lecture,profile),plan?.instruction,context.instruction,source.fragments.some(f=>store.evidence.get(f.docId)?.[f.page-1]?.status==='识别存疑')?'识别存疑，涉及公式时说明不确定性，不得将推测作为原文。':'',image?.text?'用户图片的本机 OCR 转录，字符可能有误：\n'+image.text.slice(0,2000):'',source.fragments.some(f=>docs.find(d=>d.id===f.docId)?.pages[f.page-1].corrected)?'部分片段为用户校对转录，请核对符号，不得声称已验证原始图像。':'',follow&&!previous.live?'上一问：'+previous.q.slice(0,350)+'\n上一答：'+previous.content.slice(0,550):'',once?'':preferences(course),'若有冲突，单次要求优先于课程偏好，课程偏好优先于全局偏好。'].filter(Boolean).join('\n').slice(0,8000)
@@ -327,7 +358,7 @@ export default function App(){
     {role:'user',content:(turn.once||turn.q).slice(0,4000)},
     {role:'assistant',content:turn.content.slice(0,4000)}
    ])
-   const result=prefs.live?await requestAI({model,history,question:once||q,fragments:source.fragments,instruction,
+   const result=prefs.live?await requestAI({model,deep,history,question:once||q,fragments:source.fragments,instruction,
     construction,coaching:plan?.action,derivation:!plan&&/推导|证明/.test(q)&&![1,2,4].includes(style)},text=>{
     const node=scroll.current
     const nearBottom=node&&node.scrollHeight-node.scrollTop-node.clientHeight<120
@@ -335,7 +366,7 @@ export default function App(){
     if(nearBottom)requestAnimationFrame(()=>{if(scroll.current===node)node.scrollTop=node.scrollHeight})
    },controller.signal):localAnswer(message,source)
    if(controller.signal.aborted)return
-   if(prefs.live)N({configured:true,connected:true})
+   if(prefs.live)N(old=>({...old,connected:true}))
    const references=resolveCitations(result,source,prefs.live)
    const primary=references[0]
    const renderedFormulas=formulas(result.answer)
@@ -363,7 +394,7 @@ export default function App(){
    requestAnimationFrame(()=>{if(message.construction)Array.from(scroll.current?.querySelectorAll('.construction')||[]).at(-1)?.scrollIntoView?.({block:'start'})
     else if(scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight})
   }catch(e){
-   if(!controller.signal.aborted&&prefs.live&&/无法连接|连接中断|密钥|认证|本地 AI 服务/.test(e.message))N({detail:e.message})
+   if(!controller.signal.aborted&&prefs.live&&/无法连接|连接中断|密钥|认证|本地 AI 服务/.test(e.message))N(old=>({...old,connected:false,detail:e.message}))
    E(controller.signal.aborted?'已停止生成':e.message)
   }finally{abort.current=null;W('');Preview('');DraftQuestion('')}
  }
@@ -406,7 +437,7 @@ export default function App(){
   }}>{item.name}</button>
   <button disabled={!!pending} aria-label={'删除对话 '+item.name} onClick={()=>Removal({items:[item],stage:1})}>删除</button>
  </div>)}</aside>}
- {page==='settings'&&<Preferences store={store} warning={backupWarning} prefs={prefs} update={update}/>}
+ {page==='settings'&&<Preferences network={network} grant={grant} store={store} warning={backupWarning} prefs={prefs} update={update}/>}
  {page==='knowledge-network'&&<NetworkPage ask={pending?null:askStep} params={params()} history={history} docs={store.docs} open={open}/>}
  {page==='knowledge'&&store.ready&&<Library go={go} course={course} chapter={chapter} store={store} onReading={track}>
   {(doc,i)=>!pending&&view?.key===key&&view.attachment===doc.id&&view.page===i&&promptRow(view)}
@@ -416,7 +447,7 @@ export default function App(){
  {chat.messages.map((m,i)=>{
  return <React.Fragment key={i}>{!m.construction&&!m.repeat&&<div className="bubble"><Rich>{m.q}</Rich></div>}
  {!m.construction&&<>
- <h3 id={'reply-'+i}><Atom className="avatar"/>{m.deep?'✦ 深度分析':'AI Tutor'}<span className="note">{m.live?'在线':'本地模拟'} · {m.model||'未配置'} · {levels[m.level]}{!m.learning&&!m.deep&&m.style?' · '+modes[m.style]:''}</span></h3>
+ <h3 id={'reply-'+i}><Atom className="avatar"/>{m.deep?(m.live?'✦ 深度分析':'本地深入阅读'):'AI Tutor'}<span className="note">{m.live?'在线':'本地'} · {m.model||'未配置'} · {levels[m.level]}{!m.learning&&!m.deep&&m.style?' · '+modes[m.style]:''}</span></h3>
  <div className="note">{m.basis}{m.covered>0?' · 已核对 '+m.covered+' 份资料的引文':''}{m.retried?' · 已重新核对':''}</div>
  {m.once&&<details className="note"><summary>本次提示词</summary>{m.once}</details>}
  <div className="tutorAnswer"><Rich tutor sources={m.references.map(ref=>{
@@ -462,7 +493,10 @@ export default function App(){
  {pending===key&&preview&&<div className="streamPreview"><p className="note">AI Tutor · 正在生成，待核对</p><Rich streaming>{preview}</Rich></div>}
  </div></article>
  <footer className="inner">
- {home&&<div className="welcome"><Atom aria-hidden="true"/><h1>Physics Companion</h1><p>今天想弄懂哪个物理问题？</p></div>}
+ {home&&<div className="welcome"><Atom aria-hidden="true"/><h1>Physics Companion</h1><p>今天想弄懂哪个物理问题？</p>
+ {first&&<div className="firstUse"><p>先到知识库打开示例或导入讲义。资料保存在此浏览器，换设备前请导出 ZIP。</p>
+ <button onClick={()=>welcome(false)}>开始使用</button>
+ {location.protocol!=='file:'&&<button onClick={()=>welcome(true)}>配置在线 AI</button>}</div>}</div>}
  {!home&&!pending&&latest&&<div className="turnActions">
  <button onClick={()=>{EditTurn(true);patch({draft:last,once:null});input.current.focus()}}>修改上一问</button>
  <button onClick={()=>send(latest.deep,last,true,!!latest.construction)}>重新回答</button>
@@ -494,9 +528,9 @@ export default function App(){
  <span className="grow"/>
  {!home&&<button className="revise" disabled={!!pending||(!last&&!chat.draft.trim())} onClick={()=>J(!editing)}>提示词修正</button>}
  {home&&prefs.live&&<button disabled={!chat.draft.trim()} title="按定义、数学步骤和结论展开" onClick={()=>send(false,'',false,true)}>显化推导</button>}
- {!home&&<button className="deep"  disabled={editing||!!pending||!last&&!chat.draft.trim()} title={'使用 '+prefs.advanced+' 分析输入或上一问'} onClick={()=>send(true)}>✦ 深度分析</button>}
+ {!home&&<button className="deep"  disabled={editing||!!pending||!last&&!chat.draft.trim()} title={prefs.live?'使用 '+prefs.advanced+' 分析输入或上一问':'展开本地资料'} onClick={()=>send(true)}>{prefs.live?'✦ 深度分析':'展开资料'}</button>}
  {pending?<button onClick={()=>abort.current?.abort()}>停止生成</button>:<button className="send" disabled={editing||!!pending} aria-label="发送问题" title="发送" onClick={()=>send()}><ArrowUp/></button>}</div></div>
- <small className="connection">{prefs.live?(network.loading?'正在检查本地服务':network.configured?(network.connected?'DeepSeek 在线':'DeepSeek 已配置')+' · 发送时使用匹配摘录':network.detail):network.detail&&location.protocol==='file:'?network.detail:'离线检索'} · Shift + Enter 换行</small></footer>
+ <small className="connection">{prefs.live?(network.loading?'正在检查本地服务':network.configured?(network.connected?'DeepSeek 在线':'DeepSeek 已配置')+' · 发送时使用匹配摘录':network.detail):network.detail&&location.protocol==='file:'?network.detail:allowed('classify')?'本地检索 · 在线分类已开启':'离线检索'} · Shift + Enter 换行</small></footer>
  </section>
  {!page&&rail&&latest&&!reader&&<Context ask={pending?null:formula=>{toggleRail(false);send(false,'上面公式 $'+formula+'$ 的来源和适用条件是什么？')}} chat={chat} docs={store.docs} open={open} close={()=>toggleRail(false)}/>}
  {notebook&&!page&&<aside className="constructionNotebook">

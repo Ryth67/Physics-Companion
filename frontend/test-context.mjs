@@ -140,7 +140,11 @@ try{
  }
  console.log('Optics, mathematical physics and atomic physics lecture prompts, selection, progress and evidence states passed')
  let setting,requests=0
- globalThis.window={localStorage:{getItem:()=>setting}}
+ globalThis.window={location:{protocol:'http:'},localStorage:{getItem:()=>setting}}
+ const {bindService}=await load('access.js')
+ bindService({configured:true,destination:'demo'})
+ assert.equal(reviewEnabled(),false)
+ setting='demo'
  globalThis.fetch=async(url,opts)=>{
   requests++
   const body=JSON.parse(opts.body)

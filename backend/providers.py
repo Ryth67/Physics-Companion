@@ -1,5 +1,7 @@
 """Provider boundary for chat completions."""
+import hashlib
 import json
+import re
 import os
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
@@ -19,6 +21,7 @@ class ProviderError(Exception):
 class ChatOptions:
     model: str | None = None
     max_tokens: int | None = None
+    thinking: bool = False
     temperature: float | None = None
 
 
@@ -32,16 +35,39 @@ class AIProvider(ABC):
         ...
 
 
+def destination():
+    return os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").strip().rstrip("/")
+
+
+def consent_id():
+    # Not an authentication token. Invalidate saved choices if the endpoint changes.
+    return hashlib.sha256(destination().encode()).hexdigest()[:24]
+
+
+def model_name(name):
+    if name in ("deepseek-chat", "deepseek-reasoner"):
+        return "deepseek-flash"
+    return name
+
+
 class DeepSeekProvider(AIProvider):
     def __init__(self):
         self.key = os.getenv("DEEPSEEK_API_KEY", "").strip()
-        self.default_model = os.getenv("DEEPSEEK_MODEL", "").strip() or "deepseek-chat"
-        base = urlsplit(os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").strip())
-        if base.scheme != "https" or not base.hostname or base.username or base.password or base.query or base.fragment:
+        self.default_model = model_name(os.getenv("DEEPSEEK_MODEL", "").strip() or "deepseek-flash")
+        if not re.fullmatch(r"[A-Za-z0-9_./:-]{1,120}", self.default_model) or self.default_model.startswith("sk-"):
+            raise ProviderError(503, "请检查 DEEPSEEK_MODEL，仅填写模型名称")
+        try:
+            base = urlsplit(destination())
+            self.host = base.hostname
+            if base.port:
+                self.host = f"{self.host}:{base.port}"
+        except ValueError:
+            raise ProviderError(503, "模型地址格式错误") from None
+        if "\\" in destination() or base.scheme != "https" or not base.hostname or base.username or base.password or base.query or base.fragment:
             raise ProviderError(503, "请设置有效的 HTTPS DEEPSEEK_BASE_URL")
         self.url = base.geturl().rstrip("/") + "/chat/completions"
         if not self.key:
-            raise ProviderError(503, "后端未设置 DEEPSEEK_API_KEY")
+            raise ProviderError(503, "未配置密钥，可继续离线使用")
 
     async def complete(self, messages, options):
         return "".join([part async for part in self._request(messages, options, False)])
@@ -50,7 +76,8 @@ class DeepSeekProvider(AIProvider):
         return self._request(messages, options, True)
 
     async def _request(self, messages, options, stream):
-        payload = {"model": options.model or self.default_model, "messages": messages, "stream": stream}
+        payload = {"model": model_name(options.model or self.default_model), "messages": messages, "stream": stream,
+                   "thinking": {"type": "enabled" if options.thinking else "disabled"}}
         for field in ("max_tokens", "temperature"):
             value = getattr(options, field)
             if value is not None:

@@ -1,0 +1,204 @@
+.info .lead,
+.story {
+  font-size: clamp(17px, 1.45vw, 21px);
+  max-width: 64ch;
+}
+.info .actions {
+  margin: 28px 0 52px;
+}
+.editions,
+.guide,
+.flow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px;
+}
+.editions article {
+  border-block: 1px solid var(--line);
+  padding: 38px;
+  background: var(--soft);
+}
+.editions svg {
+  width: 32px;
+  height: 32px;
+  color: var(--teal);
+}
+.info h3 {
+  font-size: clamp(20px, 1.7vw, 26px);
+  margin: 22px 0 14px;
+  letter-spacing: -0.025em;
+}
+.editions article > p {
+  min-height: 3.4em;
+}
+.editions dl {
+  margin: 26px 0;
+}
+.editions dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 0;
+  border-top: 1px solid color-mix(in srgb, var(--sub) 23%, transparent);
+}
+.editions dd {
+  margin: 0;
+  color: var(--dim);
+  text-align: right;
+}
+.unavailable {
+  display: block;
+  color: var(--teal);
+  font-weight: 500;
+}
+.info h2 {
+  font-size: clamp(31px, 3vw, 47px);
+  margin: 0 0 26px;
+}
+.prose {
+  max-width: 750px;
+  overflow-wrap: anywhere;
+}
+.prose p,
+.prose li,
+.flow p {
+  margin: 0 0 18px;
+  color: var(--dim);
+  line-height: 1.85;
+}
+.prose a {
+  color: var(--teal);
+  text-underline-offset: 5px;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+.prose ol,
+.prose ul {
+  padding-left: 1.35em;
+}
+.prose li::marker {
+  color: var(--teal);
+}
+.editions + .prose,
+#architecture {
+  padding-top: 80px;
+}
+.guide {
+  grid-template-columns: 22% 1fr;
+  margin-top: 56px;
+  align-items: start;
+}
+.guide aside {
+  position: sticky;
+  top: 40px;
+  border-left: 1px solid var(--line);
+  display: grid;
+}
+.guide aside a {
+  padding: 9px 22px;
+  font-size: 15px;
+}
+.guide section {
+  padding: 32px 0 24px;
+  border-top: 1px solid var(--line);
+}
+.guide details {
+  border-bottom: 1px solid var(--line);
+}
+.guide summary {
+  padding: 20px 0;
+  cursor: pointer;
+  font-weight: 500;
+}
+.guide details[open] summary {
+  color: var(--teal);
+}
+.flow {
+  align-items: center;
+  gap: 6%;
+  padding: 42px;
+  background: var(--soft);
+}
+.diagram,
+.diagram > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.diagram > div {
+  width: 100%;
+}
+.diagram .fork {
+  flex-direction: row;
+  justify-content: center;
+  gap: 14px;
+}
+.diagram svg {
+  width: 16px;
+  height: 16px;
+  color: var(--teal);
+}
+.diagram button {
+  width: min(250px, 78%);
+  background: var(--paper);
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-size: 15px;
+}
+.diagram button[aria-pressed="true"] {
+  background: var(--teal);
+  color: var(--paper);
+}
+.flow aside {
+  max-width: 46ch;
+}
+.flow small,
+.flow b {
+  color: var(--teal);
+  font-size: 14px;
+  font-weight: 500;
+}
+.flow p {
+  margin-top: 20px;
+}
+@media (max-width: 830px) {
+  .flow,
+  .guide,
+  .editions {
+    grid-template-columns: 100%;
+    gap: 24px;
+  }
+  .flow,
+  .editions article {
+    padding: 24px;
+  }
+  .guide {
+    margin-top: 26px;
+  }
+  .guide aside {
+    display: flex;
+    flex-wrap: wrap;
+    position: static;
+    border: none;
+    gap: 8px 20px;
+  }
+  .guide aside a {
+    padding: 2px 0;
+    color: var(--teal);
+  }
+  .editions article > p {
+    min-height: 0;
+  }
+  .info .actions .btn {
+    font-size: 13px;
+    padding: 0 12px;
+  }
+  .flow aside {
+    min-height: 250px;
+  }
+  .editions dl {
+    font-size: 14px;
+  }
+}

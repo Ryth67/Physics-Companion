@@ -1,6 +1,14 @@
 # 数据模型与兼容性
 
+## 官网独立数据
+
+site 仅使用本地偏好键 `pc-site-lang` 与 `pc-site-theme`。发布状态由 [release.json](../site/src/content/release.json) 维护，未发布时两个下载地址均为空。实验在页面内计算，不写入学习记录，也不参与应用备份。原有应用数据模型和版本号不变。
+
 浏览器存储按 origin 隔离。file、localhost、127.0.0.1 或不同端口可能看到不同库，跨环境使用应用 ZIP 迁移。
+
+## 候选版授权与示例
+
+localStorage 新增 pc-welcome-v1、pc-external-v1-tutor、pc-external-v1-classify。后两者分别保存选择对应的服务目标摘要，缺失或不匹配时禁止发送，不包含密钥。三项不进入学习 ZIP。schema 保持 1。自制示例沿用 sample 标识并声明 spring-demo-v2 修订，原示例历史按版本校验，个人文档和校对记录不重写。
 
 ## 学习记录
 
@@ -42,7 +50,7 @@ ZIP schema 1 包含 manifest.json、manifest.sha256、learning.json、docs/N/{or
 
 ## v0.9.2 工作区
 
-粘贴资料复用 Markdown File，sourceType 为 Pasted Text，sourceNote 只记录自述，documentTitle 与 name 可改。保留原有分类、主键、版本与 ZIP schema 1。段落采用一基定位，片段记录段内偏移。hit 是可选的检索片段 ID，步骤焦点只在当前会话内存中使用。OCR 页可附 ocrAttempts（尺寸、文本、可选置信度、异常或错误），ocrIssues 和 ocrConfidence，人工修改另写 corrections。旧字段缺失时不补造记录。pc-auto-classification 是独立的本地开关，off 表示关闭。
+粘贴资料复用 Markdown File，sourceType 为 Pasted Text，sourceNote 只记录自述，documentTitle 与 name 可改。保留原有分类、主键、版本与 ZIP schema 1。段落采用一基定位，片段记录段内偏移。hit 是可选的检索片段 ID，步骤焦点只在当前会话内存中使用。OCR 页可附 ocrAttempts（尺寸、文本、可选置信度、异常或错误），ocrIssues 和 ocrConfidence，人工修改另写 corrections。旧字段缺失时不补造记录。旧 pc-auto-classification 保留但不再作为授权依据。
 
 ## v0.9.3 工作区
 

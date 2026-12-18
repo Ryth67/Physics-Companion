@@ -1,5 +1,15 @@
 # 架构与模块关系
 
+## 官网边界
+
+site 是独立的 Vite 多页应用。五个 HTML 入口共享 React 导航、双语文案与主题。首页三维波包使用 Canvas 投影。实验室的参数经 playground/physics.ts 计算后由 plots.ts 绘制，教学对话使用预写分支。官网只展示学习应用架构和经审查的示例截图，运行时不连接应用后端、IndexedDB 或外部模型。构建与托管见 [官网说明](../site/README.md)。
+
+## 0.9.3-beta.1 本地版
+
+start-ai.cmd 调用 launcher.py，校验固定端口，建立专用虚拟环境，按 Windows 锁文件安装，检查服务和页面后打开浏览器。无需 Node。install-ocr.cmd 是可选入口。生产资源与 API 同源。scripts/package_rc.py 仅封装显式清单中的后端、静态页及公开说明。
+
+GET /api/status 仅检查后端配置，返回 configured、主机、默认模型和服务目标摘要或脱敏提示。前端 access.js 在每次请求前检查对应授权。后端核对 Origin、X-Physics-Client 和 X-Physics-Consent（tutor、classify 或 check 加冒号和目标摘要）。这些检查避免误发及配置错位，不是用户身份认证。切换服务地址后旧页面请求会被拒绝。POST /api/check-connection 只在用户点击后发送固定探测。普通请求显式禁用思考，deep=true 启用。密钥不返回前端。
+
 ## Tutor 教学策略
 
 Reader 的选区在选取结束时更新，页内位置按 5% 分段并等待 240 毫秒。App 在同一来源的标签页间共享最近阅读书签。lecture.js 复用章节索引、原文页和 chunksFor，计算当前章节、小节、片段和推荐。页内比例只估计文本位置，显式选段和命中片段优先。版本失效时放弃旧定位。推荐生成不请求模型，点击后走原 send 和 questionContext。阅读器中新开的训练需要本次点击触发，恢复草稿或链接不会自动发送。
@@ -41,7 +51,7 @@ POST /api/tutor 可选 coaching 动作为 start、assess、finish、pause、resu
 
 Library 和 Reader 传递文档版本、页或段、命中片段 ID 或选区偏移。Construction 提供记录、路径与步骤，Context 可追问公式。App 在发送前调用 contextBuilder.questionContext，按规则识别意图、检查位置、组织必要的步骤和关联，沿用 sourceFor 与混合检索。显式跨课程比较取消课程加权。普通请求最多一轮在线历史，指代追问最多四轮。沿用 /api/tutor，无新增接口。
 
-classification.js 先本地分类，默认调用 /api/classify 复核标题、章节及最多 12 段摘录。Batch 使用 Web Locks 和检查点处理扫描页。evidence.js 按片段匹配明确的条件、公式与结论，/api/material-check 只对有限表达式使用本地符号检查。
+classification.js 先本地分类，明确授权后调用 /api/classify 复核标题、章节及最多 12 段摘录。Batch 使用 Web Locks 和检查点处理扫描页。evidence.js 按片段匹配明确的条件、公式与结论，/api/material-check 只对有限表达式使用本地符号检查。
 
 ## v0.9.3 工作区
 

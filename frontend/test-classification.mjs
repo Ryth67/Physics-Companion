@@ -35,6 +35,9 @@ try{
    payload=JSON.parse(options.body)
    return {ok:true,json:async()=>({primary:'量子力学',fields:['量子力学'],confidence:'high'})}
   }
+  const {bindService}=await vite.ssrLoadModule('/src/access.js')
+  globalThis.window={location:{protocol:'http:'},localStorage:{getItem:()=> 'demo'}}
+  bindService({configured:true,destination:'demo'})
   const result=await refineClassification(mixed,classified)
   assert.deepEqual(result.status,'pending')
   assert(payload.excerpts.length<=12&&payload.excerpts.every(excerpt=>excerpt.length<=420))

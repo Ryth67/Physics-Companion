@@ -1,3 +1,4 @@
+from backend.providers import consent_id
 import unittest
 from unittest.mock import patch,AsyncMock
 from fastapi.testclient import TestClient
@@ -14,7 +15,7 @@ class TutorTests(unittest.TestCase):
 
     def setUp(self):
         self.client=TestClient(app,base_url="http://localhost")
-        self.headers={"X-Physics-Client":"workspace","Origin":"http://localhost"}
+        self.headers={"X-Physics-Client":"workspace","X-Physics-Consent":"tutor:"+consent_id(),"Origin":"http://localhost"}
         self.job={"model":"demo","question":"why","excerpt":"F=-kx"}
 
     @patch("backend.ocr.recognize", new_callable=AsyncMock)
@@ -95,12 +96,12 @@ class TutorTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/classify", json=job).status_code, 403)
         call.assert_not_awaited()
         call.return_value = '{"primary":"光学","fields":["数学物理方法"],"confidence":"medium"}'
-        result = self.client.post("/api/classify", headers=self.headers, json=job)
+        result = self.client.post("/api/classify", headers={**self.headers,"X-Physics-Consent":"classify:"+consent_id()}, json=job)
         self.assertEqual(result.json(), {"primary": "光学", "fields": ["数学物理方法"], "confidence": "medium"})
         call.return_value = '{"primary":"伪造领域","fields":[],"confidence":"high"}'
-        self.assertEqual(self.client.post("/api/classify", headers=self.headers, json=job).status_code, 502)
+        self.assertEqual(self.client.post("/api/classify", headers={**self.headers,"X-Physics-Consent":"classify:"+consent_id()}, json=job).status_code, 502)
         job["excerpts"] = ["x" * 421]
-        self.assertEqual(self.client.post("/api/classify", headers=self.headers, json=job).status_code, 422)
+        self.assertEqual(self.client.post("/api/classify", headers={**self.headers,"X-Physics-Consent":"classify:"+consent_id()}, json=job).status_code, 422)
 
     @patch("backend.app.complete", new_callable=AsyncMock)
     def test_extended_context(self, call):
@@ -170,10 +171,13 @@ class TutorTests(unittest.TestCase):
 
     @patch("backend.app.get_provider")
     def test_service_status(self, provider):
-        self.assertEqual(self.client.get("/api/status").json(), {"configured": True})
+        provider.return_value.host="api.deepseek.com"
+        provider.return_value.default_model="deepseek-flash"
+        self.assertTrue(self.client.get("/api/status").json()["configured"])
         from backend.providers import ProviderError
         provider.side_effect = ProviderError(503,"配置缺失")
-        self.assertEqual(self.client.get("/api/status").json(), {"configured": False,"detail":"配置缺失"})
+        with patch("backend.app.empty_key_override", False):
+            self.assertEqual(self.client.get("/api/status").json(), {"configured": False,"detail":"配置缺失"})
 
     def test_pages(self):
         for url in ["/","/knowledge?doc=sample&p=2","/settings"]:

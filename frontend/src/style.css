@@ -422,3 +422,8 @@ article>.inner:has(>.construction)>:not(.construction){max-width:820px;margin-in
 .promptRow button:is(:hover,:focus-visible){background:var(--tint);color:var(--blue)}
 .reader .promptRow{padding:8px 14px;background:var(--bg);justify-content:safe center}
 @media(min-width:760px){.workspace .promptRow{flex-wrap:wrap}.workspace .promptRow button{max-width:100%}}
+
+.firstUse{max-width:32rem;margin:12px auto;color:var(--muted);font-size:14px;line-height:1.6}
+.firstUse button,.preferences details button{color:var(--blue);padding:6px 10px}
+.preferences summary{cursor:pointer}
+.preferences details p{overflow-wrap:anywhere}

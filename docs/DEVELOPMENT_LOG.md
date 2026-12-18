@@ -1,5 +1,23 @@
 # 开发日志
 
+## 2026-12-19 · 官网展示与指南调整
+
+site/scripts/lecture.mjs 和 capture.mjs 在临时副本中重排示例并重新截图。调整 main、Home、Guide、Information 和 browser 测试，增加理念导航，移除底部跳转，先讲 AI 配置。构建、数学、Edge 三档视口及 20 个链接检查通过。未测试真实模型。下一步人工复核，未部署。
+
+## 2026-12-19 · 官网 v0.1.0 本地验收
+
+- 新增 site 下五个 HTML 入口、src、public、scripts、构建配置、预览入口和文档。同步项目概览、架构、数据模型、功能、设计与待办。未改动学习应用业务或发行制品。
+- 采用独立静态构建、相对路径、Canvas 三维投影和本地数学模型。产品展示由隔离环境的单文件 RC 与原创弹簧示例生成。Tutor 使用预写交互，无联网模型请求。
+- 生产构建、192 组振子参数、双缝与留数检查通过。Edge 模拟 390、768、1440 像素视口通过。波包和振子分别测得 56.58、56.66 FPS，滚出视区后绘制为零。[完整验收](../site/ACCEPTANCE.md)。
+- 尚未验证稳定 60 FPS、真机、跨浏览器及线上分享。下一步先人工确认网站与发布范围，再决定提交及部署。
+
+## 2026-12-18 · v0.9.3-beta.1 内部候选，未发布
+
+- 基线 67618bb。保留已存在的两份未跟踪审计文档、原讲义与个人配置。采用授权的 MIT 署名，新增 LICENSE、第三方声明、发布与安全文档，自制 spring-demo 使用独立版本号。
+- start-ai.cmd、launcher.py、install-ocr.cmd 和 Windows 锁文件支持预构建本地包。App、access、classification、tutor、app.py 和 providers.py 分开管理授权，默认本地，模型思考参数与服务地址同步校验。备份 schema 1 不变。
+- scripts/ 下生成声明与白名单制品。首次独立测试发现西文输出编码失败、遗漏 modelIds.json，均已修复并重新解压验证。前端测试和构建、Edge、后端 36 项与真实系统 OCR 通过。完整边界见 [RC 验收记录](RELEASE_CANDIDATE.md)。
+- 后续待处理历史公开范围、依赖与授权复审、零预装系统和真实 DeepSeek。无 Git 提交、改写、推送或发布。
+
 ## 2026-12-14 · v0.9.3 个性化学习体验，工作区未发布
 
 - 在 HEAD 90bcd34 的未提交工作上增量开发。新增 frontend/src/lecture.js，更新同目录 App.jsx、Library.jsx、Reader.jsx、LearningRecords.jsx、contextBuilder.js、adaptive.js、archive.js、style.css，backend/app.py、backend/test_app.py，frontend/test-adaptive.mjs、test-context.mjs、test-backup.mjs、test-browser-context.mjs。同步 README、用户手册、概览、架构、数据模型、功能状态、设计系统、待办和本日志。

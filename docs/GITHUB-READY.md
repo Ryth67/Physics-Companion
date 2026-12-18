@@ -1,4 +1,6 @@
-# 首次提交检查与协作边界
+# 发布检查与协作边界
+
+**当前只允许内部验收。** 历史邮箱公开范围和旧资料权利仍未解决。不要直接上传工作区、旧归档或 Git 历史。请查看 [RC 验收记录](RELEASE_CANDIDATE.md) 与 [贡献说明](../CONTRIBUTING.md)。
 
 本清单面向当前的本地学习工作台。只列出路径和处理建议，不含密钥、用户资料或机器绝对路径。
 
@@ -8,7 +10,7 @@
 | --- | --- |
 | frontend/index.html、frontend/src/main.jsx、frontend/src/App.jsx | 页面入口、React 挂载和共享状态 |
 | frontend/src 下的 JSX、JS、CSS | Tutor、知识库、阅读器、检索、提示词、富文本与样式 |
-| frontend/src/oscillator.pdf、frontend/src/pages.json | 内置三页示例和逐页文字，同时由 data.js 导入。是唯一允许提交的示例 PDF 路径 |
+| frontend/src/spring-demo.pdf、frontend/src/spring-demo.json | 当前示例由 frontend/make-example.mjs 生成。旧 oscillator.pdf 与 pages.json 仅保留原件，不进入发行包 |
 | frontend/package.json、frontend/package-lock.json、frontend/vite.config.js | 依赖、版本锁定和构建配置 |
 | frontend/test.mjs、frontend/preview.mjs | 自动化回归和离线版生成 |
 | backend/app.py、backend/requirements.txt、backend/test_app.py | 可选模型服务、Python 依赖与测试 |
@@ -29,7 +31,7 @@
 
 - .env 及本地变体、私钥、含令牌的配置和个人开发环境。只有根目录 .env.example 可作为空白模板。
 - .tools/ 内的便携运行环境、依赖、安装包、本地生成脚本和渲染预览。frontend/node_modules/、Python 虚拟环境、缓存、日志及编辑器状态。
-- frontend/dist/ 和根目录 Physics-Companion.html 可从源码重新打包。output/pdf/oscillator.pdf 与源码内示例的 SHA-256 相同，不重复提交。
+- frontend/dist/ 和根目录 Physics-Companion.html 可从源码重新打包。release/ 与 output/ 的本地文件不提交。
 - README.html 为额外 HTML 文件，未被启动脚本、源码或构建引用。用途未确认，暂时保留在本地。若需要公开 HTML 文档，先检查内容、来源与更新方式。
 - .tools/make.py 是本地示例制作工具，正常启动不需要。若决定提供可重复生成示例的能力，另行核对字体许可和路径可移植性。
 

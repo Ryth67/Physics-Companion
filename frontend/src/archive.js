@@ -56,7 +56,7 @@ export async function archive({docs,learning}){
  }
  const checksums={}
  for(const [path,bytes] of Object.entries(files))checksums[path]=await hash(bytes)
- files['manifest.json']=json({application:'Physics Companion',schema:1,version:'0.9.3',createdAt:Date.now(),count:docs.length,checksums})
+ files['manifest.json']=json({application:'Physics Companion',schema:1,version:'0.9.3-beta.1',createdAt:Date.now(),count:docs.length,checksums})
  files['manifest.sha256']=json(await hash(files['manifest.json']))
  // STORE avoids compressing PDFs twice and permits a bounded restore.
  const bytes=zipSync(files,{level:0})

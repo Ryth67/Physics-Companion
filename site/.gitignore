@@ -1,0 +1,6 @@
+node_modules/
+dist/
+qa/
+public/licenses.txt
+.env*
+*.log

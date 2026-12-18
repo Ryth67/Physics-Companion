@@ -13,7 +13,7 @@ function scan(){
  return 'q 520 0 0 160 30 470 cm BI /W 260 /H 80 /CS /G /BPC 8 /F /AHx ID\n'+Buffer.from(gray).toString('hex')+'>\nEI Q'
 }
 const line=(text,y,x=36)=>'BT /F 13 Tf '+x+' '+y+' Td ('+text+') Tj ET\n'
-function pdf(pages,font='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'){
+export function pdf(pages,font='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'){
  const objects=['<< /Type /Catalog /Pages 2 0 R >>',
   '<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,i)=>(4+2*i)+' 0 R').join(' ')+'] >>',
   font]

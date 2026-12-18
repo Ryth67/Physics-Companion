@@ -1,3 +1,4 @@
+import {consent} from './access'
 import {concepts,documentVersion} from './search'
 import {demo,modes} from './data'
 export const formats=['简洁解答','深入理解','习题推导','讲义学习']
@@ -46,11 +47,12 @@ export function buildInstruction({format,style,level,deep}){
  ['','只提引导性问题，不揭示答案。','只提供下一层提示。','完整作答。','先给训练题，等待用户作答。'][style]].join(' ')
 }
 export async function requestAI(payload, onPreview,signal){
+ const grant=consent('tutor')
  let res
  try {
   res=await fetch('/api/tutor',{
    method:'POST',signal,
-   headers:{'Content-Type':'application/json','X-Physics-Client':'workspace'},
+   headers:{...grant,'Content-Type':'application/json','X-Physics-Client':'workspace'},
    body:JSON.stringify({...payload,model:payload.model?.trim()||undefined,stream:!!onPreview})
   })
  } catch (error) {

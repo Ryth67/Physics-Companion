@@ -1,3 +1,4 @@
+from backend.providers import consent_id
 import json
 import os
 import unittest
@@ -10,7 +11,7 @@ from backend.app import app
 
 
 class DeepSeekTests(unittest.TestCase):
-    def run_request(self, frames, provider="deepseek", status=200):
+    def run_request(self, frames, provider="deepseek", status=200, deep=False):
         calls = []
         client_class = httpx.AsyncClient
 
@@ -26,8 +27,8 @@ class DeepSeekTests(unittest.TestCase):
              patch("backend.providers.httpx.AsyncClient", side_effect=lambda **kwargs: client_class(transport=transport, **kwargs)):
             client = TestClient(app, base_url="http://localhost")
             response = client.post("/api/tutor",
-                                   headers={"X-Physics-Client": "workspace", "Origin": "http://localhost"},
-                                   json={"question": "why", "stream": True, "history": [
+                                   headers={"X-Physics-Client": "workspace","X-Physics-Consent":"tutor:"+consent_id(), "Origin": "http://localhost"},
+                                   json={"question": "why", "deep":deep, "stream": True, "history": [
                                        {"role": "user", "content": "preceding question"},
                                        {"role": "assistant", "content": "preceding answer"}]})
         return response, calls
@@ -41,6 +42,9 @@ class DeepSeekTests(unittest.TestCase):
         self.assertEqual(events[-1]["answer"], "第一步 $x=1$")
         self.assertEqual(events[-1]["type"], "result")
         self.assertEqual(calls[0]["model"], "test-model")
+        self.assertEqual(calls[0]["thinking"]["type"],"disabled")
+        _, deep_calls = self.run_request(frames + "data: [DONE]\n\n", deep=True)
+        self.assertEqual(deep_calls[0]["thinking"]["type"],"enabled")
         self.assertEqual([m["role"] for m in calls[0]["messages"]], ["system", "user", "assistant", "user"])
 
     def test_interruption(self):
@@ -58,3 +62,33 @@ class DeepSeekTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(calls, [])
 
+
+    def test_consent_gates(self):
+        client = TestClient(app, base_url="http://localhost")
+        headers = {"Origin": "http://localhost", "X-Physics-Client": "workspace"}
+        with patch("backend.app.get_provider") as factory:
+            for scope in ("", "tutor:stale", "classify:"+consent_id()):
+                headers["X-Physics-Consent"] = scope
+                self.assertEqual(client.post("/api/tutor", headers=headers, json={"question":"test"}).status_code, 403)
+                self.assertEqual(client.post("/api/check-connection", headers=headers).status_code, 403)
+            headers["X-Physics-Consent"] = "tutor:"+consent_id()
+            self.assertEqual(client.post("/api/classify", headers=headers, json={"title":"a","excerpts":["a"],"headings":[]}).status_code, 403)
+            factory.assert_not_called()
+
+    def test_safe_probe_and_no_key(self):
+        client = TestClient(app, base_url="http://localhost")
+        with patch.dict(os.environ, {"AI_PROVIDER":"deepseek","DEEPSEEK_API_KEY":"","DEEPSEEK_BASE_URL":"https://api.deepseek.com"}):
+            self.assertFalse(client.get("/api/status").json()["configured"])
+            os.environ["DEEPSEEK_API_KEY"] = "test-placeholder"
+            os.environ["DEEPSEEK_MODEL"] = "deepseek-chat"
+            data = client.get("/api/status").json()
+            self.assertEqual(data["model"], "deepseek-flash")
+            self.assertNotIn("test-placeholder", str(data))
+            headers={"Origin":"http://localhost","X-Physics-Client":"workspace","X-Physics-Consent":"check:"+data["destination"]}
+            from unittest.mock import AsyncMock
+            with patch("backend.providers.DeepSeekProvider.complete",new_callable=AsyncMock,return_value="OK") as call:
+                self.assertTrue(client.post("/api/check-connection",headers=headers).json()["connected"])
+                self.assertEqual(call.await_args.args[0],[{"role":"user","content":"Reply OK"}])
+                os.environ["DEEPSEEK_BASE_URL"]="https://other.invalid"
+                self.assertEqual(client.post("/api/check-connection",headers=headers).status_code,403)
+                self.assertEqual(call.await_count,1)

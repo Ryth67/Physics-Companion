@@ -1,5 +1,5 @@
-﻿import rawPages from './pages.json'
-import sample from './oscillator.pdf?inline'
+﻿import rawPages from './spring-demo.json'
+import sample from './spring-demo.pdf?inline'
 export const courses = [
  {name:'大学物理（上）', chapters:['质点运动学','牛顿运动定律','动量与能量','刚体的转动','简谐振动','机械波']},
  {name:'大学物理（下）', chapters:['静电场','恒定磁场','电磁感应','电磁振荡']}
@@ -8,7 +8,7 @@ export const modes = ['常规教学','苏格拉底式引导','分级提示','完
 export const levels = ['Beginner','Standard','Expert']
 export const types = ['教师讲义','教材','辅助理解材料','习题与试卷','用户个人笔记']
 export const sampleDoc = {
- id:'sample',name:'简谐振动 · 示例讲义.pdf',type:types[0],course:0,chapter:4,src:sample,
+ id:'sample',revision:'spring-demo-v2',name:'简谐振动 · 示例讲义.pdf',type:types[0],course:0,chapter:4,src:sample,
  pages:[
  {title:'位移与回复力',text:'从平衡位置量起，向右取正方向。',formula:'F=-kx',steps:'弹簧伸长时向左拉，压缩时向右推。',meaning:'负号表示回复力始终指向平衡位置。',condition:'水平轻弹簧，形变在弹性限度内。',exercise:'当位移为负时，回复力的符号是什么？'},
  {title:'简谐振动的动力学方程',text:'加速度与非零位移方向相反，大小与位移大小成正比。',formula:'ma=-kx\\quad\\Rightarrow\\quad a=-\\frac{k}{m}x',steps:'由胡克定律和牛顿第二定律得到上式。',meaning:'离平衡位置越远，加速度的大小越大。',condition:'忽略摩擦和阻尼，弹簧满足胡克定律。',exercise:'经过平衡位置时，速度和加速度都为零吗？'},

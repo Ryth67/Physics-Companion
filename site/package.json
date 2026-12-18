@@ -1,0 +1,31 @@
+{
+  "name": "physics-companion-site",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/licenses.mjs && vite --host 127.0.0.1",
+    "build": "tsc --noEmit && node scripts/licenses.mjs && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node scripts/check.mjs",
+    "test:browser": "node scripts/browser.mjs",
+    "measure": "node scripts/measure.mjs",
+    "format": "prettier --write src scripts *.html vite.config.js tsconfig.json package.json"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^5.2.5",
+    "@fontsource/source-serif-4": "^5.2.5",
+    "katex": "^0.16.22",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "playwright-core": "^1.55.0",
+    "prettier": "^3.10.3",
+    "typescript": "~5.9.3",
+    "vite": "^6.4.6"
+  }
+}

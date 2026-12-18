@@ -134,7 +134,7 @@ async function exercise(){
   }
  }catch(e){await done('FAIL '+e.message)}
 }
-const html=readFileSync('../Physics-Companion.html','utf8').replace('</body>',()=>'<script>('+exercise.toString()+')()</script></body>')
+const html=readFileSync(process.env.PC_OFFLINE_OUTPUT||'../Physics-Companion.html','utf8').replace('</body>',()=>'<script>('+exercise.toString()+')()</script></body>')
 const server=createServer(async(req,res)=>{
  let body=''
  for await(const part of req)body+=part
@@ -145,6 +145,7 @@ const server=createServer(async(req,res)=>{
  }else if(req.url==='/mixed')res.end(fixtures().mixed)
  else if(req.url.startsWith('/api/')){
   res.setHeader('Content-Type','application/json')
+  if(req.url==='/api/status')return res.end(JSON.stringify({configured:true,host:'mock',destination:'demo',model:'deepseek-flash'}))
   if(req.url==='/api/tutor'){
    const job=JSON.parse(body)
    const first=job.fragments[0]
@@ -176,7 +177,7 @@ const server=createServer(async(req,res)=>{
   }else res.end('{}')
  }else{
   res.setHeader('Content-Type','text/html;charset=utf-8')
-  res.end(html.replace('<head>',()=>'<head><meta charset="utf-8"><script>const nativeFetch=fetch;window.fetch=async(u,o)=>{const r=await nativeFetch(u,o);if(u==="/api/classify")sessionStorage.review=o.body.includes("模拟扫描文字")?"ocr":"yes";return r}</script>'))
+  res.end(html.replace('<head>',()=>'<head><meta charset="utf-8"><script>localStorage.setItem("pc-external-v1-tutor","demo");localStorage.setItem("pc-external-v1-classify","demo");const nativeFetch=fetch;window.fetch=async(u,o)=>{const r=await nativeFetch(u,o);if(u==="/api/classify")sessionStorage.review=o.body.includes("模拟扫描文字")?"ocr":"yes";return r}</script>'))
  }
 })
 server.listen(0,'127.0.0.1',()=>{
