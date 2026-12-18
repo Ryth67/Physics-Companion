@@ -1,0 +1,272 @@
+.page {
+  padding-block: 68px 104px;
+}
+.page > h1 {
+  margin: 14px 0 32px;
+}
+.page.lab {
+  padding-top: 38px;
+}
+.lab > h1 {
+  font-size: clamp(38px, 3.6vw, 58px);
+  margin-bottom: 16px;
+}
+.lab h2 {
+  font-size: clamp(27px, 2.7vw, 44px);
+}
+.tabs,
+.choices,
+.reply,
+.slider span {
+  display: flex;
+  align-items: center;
+}
+.tabs {
+  border-bottom: 1px solid var(--line);
+  gap: 36px;
+}
+.tabs button {
+  font-size: 17px;
+  padding: 12px 0;
+  border-bottom: 2px solid transparent;
+}
+.tabs small {
+  margin-right: 10px;
+}
+.tabs button[aria-pressed="true"],
+.tabs button[aria-pressed="true"] small {
+  color: var(--teal);
+  border-color: var(--teal);
+}
+.labHead {
+  margin: 26px 0 20px;
+}
+.apparatus {
+  background: var(--white);
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(340px, 1fr);
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.apparatus canvas {
+  width: 100%;
+  height: 545px;
+  display: block;
+}
+.apparatus .optic {
+  height: 475px;
+}
+.apparatus aside {
+  background: var(--soft);
+  padding: 27px clamp(22px, 3.2vw, 54px);
+  min-width: 0;
+  height: 100%;
+  border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.apparatus aside .formula {
+  font-size: 17px;
+  line-height: 1.1;
+}
+.slider {
+  display: block;
+  margin: 14px 0 0;
+  font-size: 15px;
+}
+.slider i {
+  font: italic 19px Georgia;
+  color: var(--dim);
+  margin-left: 0.6em;
+}
+.slider output {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--teal);
+  font-size: 14px;
+}
+.slider input {
+  display: block;
+  margin: 3px 0;
+  width: 100%;
+  height: 25px;
+  cursor: pointer;
+  accent-color: var(--teal);
+}
+.readouts {
+  color: var(--teal);
+  border-top: 1px solid color-mix(in srgb, var(--sub) 26%, transparent);
+  margin-top: 15px;
+  padding-top: 12px;
+}
+.caption {
+  font-size: 14px;
+  margin: 20px 0;
+  max-width: 78ch;
+}
+.tutor {
+  margin: 72px auto 0;
+  width: min(100%, 870px);
+}
+:lang(zh) .tutor h3 {
+  font-family: inherit;
+  line-height: 1.4;
+}
+.tutor h3 {
+  font: 400 clamp(27px, 2.8vw, 38px)/1.26 var(--serif);
+  letter-spacing: -0.025em;
+}
+.choices {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 24px 0;
+}
+.choices button {
+  border: 1px solid var(--line);
+  padding: 8px 15px;
+  font-size: 14px;
+  border-radius: 5px;
+}
+.choices button[aria-pressed="true"] {
+  border-color: var(--teal);
+  color: var(--teal);
+  background: var(--soft);
+}
+.reply {
+  align-items: flex-start;
+  gap: 20px;
+  border-top: 1px solid var(--line);
+  padding: 24px 0;
+}
+.reply svg,
+.feedback {
+  color: var(--teal);
+}
+.reply > div {
+  min-width: 0;
+}
+.reply .formula {
+  margin: 15px 0;
+}
+.contour > svg {
+  max-width: 100%;
+  width: 100%;
+  max-height: 510px;
+  color: var(--teal);
+}
+.contour p {
+  margin-bottom: 12px;
+}
+.contour .btn {
+  margin-top: 25px;
+}
+.contour .choices button {
+  border-color: var(--sub);
+}
+.contour .choices button[aria-pressed="true"] {
+  color: var(--paper);
+  background: var(--teal);
+  border-color: var(--teal);
+}
+.labHead .choices {
+  margin: 0;
+}
+@media (max-width: 940px) {
+  .apparatus {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+  .apparatus aside {
+    padding: 20px;
+  }
+  .apparatus aside .formula {
+    font-size: 15px;
+  }
+}
+@media (max-width: 730px) {
+  .page {
+    padding: 40px 0 66px;
+  }
+  .tabs {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .tabs small {
+    display: none;
+  }
+  .tabs button {
+    font-size: 14px;
+  }
+  .labHead {
+    margin: 24px 0 16px;
+  }
+  .labHead .pager {
+    gap: 6px;
+  }
+  .labHead .round {
+    width: 32px;
+    height: 32px;
+  }
+  .labHead h2 {
+    font-size: 23px;
+    max-width: 65%;
+  }
+  .apparatus {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .apparatus aside {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .apparatus .optic {
+    height: 420px;
+  }
+  .tutor {
+    margin-top: 50px;
+  }
+  .choices {
+    gap: 6px;
+  }
+  .choices button {
+    padding: 8px 10px;
+  }
+  .reply {
+    gap: 12px;
+  }
+}
+
+.labIntro,
+.study {
+  color: var(--sub);
+  line-height: 1.8;
+}
+.labIntro {
+  max-width: 49rem;
+  margin: 0 0 24px;
+}
+.inquiry {
+  padding: 22px 0 0;
+  line-height: 1.7;
+}
+.inquiry a {
+  color: var(--teal);
+  margin-right: 14px;
+}
+.study {
+  max-width: 50rem;
+  margin: 36px auto 0;
+}
+.study details {
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+}
+.study summary {
+  cursor: pointer;
+  color: var(--ink);
+}
+.lab .tabs {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
