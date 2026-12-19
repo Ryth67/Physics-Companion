@@ -9,7 +9,7 @@ import {SourceQuote} from './SourceQuote'
 import Construction,{notebooks} from './Construction'
 import {Backups,useSchedule} from './Backups'
 import React,{useEffect,useRef,useState} from 'react'
-import {Atom,Library as Books,ArrowUp,Settings,Paperclip,Sigma,History,SquarePen,ArrowLeft,X} from 'lucide-react'
+import {Library as Books,ArrowUp,Settings,Paperclip,Sigma,History,SquarePen,ArrowLeft,X} from 'lucide-react'
 import 'katex/dist/katex.min.css'
 import './style.css'
 import license from '../../LICENSE?raw'
@@ -112,7 +112,7 @@ function Choices({options,value,set,label}){
 export default function App(){
  const backupWarning=useSchedule()
  const [rail,toggleRail]=useState(false)
- const [page,P]=useState(route),[reader,R]=useState(null),[choices,V]=useState(defaults)
+ const [page,P]=useState(route),[reader,R]=useState(null),[choices,V]=useState(()=>({...defaults,dark:saved('appearance',null)==='dark'}))
  const [initial]=useState(params)
  const c=courses[+initial.course]?+initial.course:0
  const h=courses[c].chapters[+initial.chapter]?+initial.chapter:c?0:4
@@ -192,7 +192,10 @@ export default function App(){
  const selectedPage=attached?.pages[chat.page]
  const {level,style}=prefs
  const format=chat.attachment?3:level===2?1:0
- function update(k,v){V({...choices,[k]:v})}
+ function update(k,v){
+  if(k==='dark')save('appearance',v?'dark':'light')
+  V({...choices,[k]:v})
+ }
  function patch(data){S(old=>({...old,[key]:{...(old[key]??chat),...data}}))}
  useEffect(()=>{
   function change(){P(route());R(null);Y(false)}
@@ -404,7 +407,7 @@ export default function App(){
   node.focus();requestAnimationFrame(()=>node.setSelectionRange(from+1,to+1))
  }
  return <div className={'app'+(prefs.dark?' dark':'')}>
- {page!=='knowledge'&&<header><button className="brand" onClick={()=>go('')}><Atom className="logo"/><strong>Physics Companion</strong></button>
+ {page!=='knowledge'&&<header><button className="brand" onClick={()=>go('')}><WaveMark className="logo"/><strong>Physics Companion</strong></button>
  <span className="grow"/>
  {!page&&!home&&<button title="学习辅助" aria-expanded={rail} onClick={()=>toggleRail(!rail)}>学习辅助</button>}
  {page?<button onClick={()=>go('')}><ArrowLeft/>返回学习</button>:<><button title="对话历史" onClick={()=>{if(!show){const latestSaved=saved('conversations',{});S(old=>({...old,...latestSaved,[key]:old[key]??latestSaved[key]??chat}))}Y(!show)}}><History/></button><button disabled={!!pending||home&&!chat.draft} title="新对话" onClick={()=>reset()}><SquarePen/></button></>}
@@ -447,7 +450,7 @@ export default function App(){
  {chat.messages.map((m,i)=>{
  return <React.Fragment key={i}>{!m.construction&&!m.repeat&&<div className="bubble"><Rich>{m.q}</Rich></div>}
  {!m.construction&&<>
- <h3 id={'reply-'+i}><Atom className="avatar"/>{m.deep?(m.live?'✦ 深度分析':'本地深入阅读'):'AI Tutor'}<span className="note">{m.live?'在线':'本地'} · {m.model||'未配置'} · {levels[m.level]}{!m.learning&&!m.deep&&m.style?' · '+modes[m.style]:''}</span></h3>
+ <h3 id={'reply-'+i}><WaveMark className="avatar"/>{m.deep?(m.live?'✦ 深度分析':'本地深入阅读'):'AI Tutor'}<span className="note">{m.live?'在线':'本地'} · {m.model||'未配置'} · {levels[m.level]}{!m.learning&&!m.deep&&m.style?' · '+modes[m.style]:''}</span></h3>
  <div className="note">{m.basis}{m.covered>0?' · 已核对 '+m.covered+' 份资料的引文':''}{m.retried?' · 已重新核对':''}</div>
  {m.once&&<details className="note"><summary>本次提示词</summary>{m.once}</details>}
  <div className="tutorAnswer"><Rich tutor sources={m.references.map(ref=>{
@@ -493,7 +496,7 @@ export default function App(){
  {pending===key&&preview&&<div className="streamPreview"><p className="note">AI Tutor · 正在生成，待核对</p><Rich streaming>{preview}</Rich></div>}
  </div></article>
  <footer className="inner">
- {home&&<div className="welcome"><Atom aria-hidden="true"/><h1>Physics Companion</h1><p>今天想弄懂哪个物理问题？</p>
+ {home&&<div className="welcome"><WaveMark aria-hidden="true"/><h1>Physics Companion</h1><p>今天想弄懂哪个物理问题？</p>
  {first&&<div className="firstUse"><p>先到知识库打开示例或导入讲义。资料保存在此浏览器，换设备前请导出 ZIP。</p>
  <button onClick={()=>welcome(false)}>开始使用</button>
  {location.protocol!=='file:'&&<button onClick={()=>welcome(true)}>配置在线 AI</button>}</div>}</div>}
@@ -544,4 +547,8 @@ export default function App(){
   {!pending&&readerLoc&&promptRow(readerLoc)}
  </Reader>}
  </main></div>
+}
+
+function WaveMark(props){
+ return <svg aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="3.45" strokeLinecap="round" {...props}><path d="M3 25C10 25 12 6 23 6Q29 6 33 11M3 32C13 32 15 12 25 12Q32 12 37 19M7 38C17 38 19 18 28 18C35 18 37 26 45 26M14 42C23 41 25 25 30 25C35 25 37 33 43 33M23 43C27 41 29 33 32 33Q34 33 38 39"/></svg>
 }

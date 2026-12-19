@@ -236,3 +236,37 @@
     gap: 12px;
   }
 }
+
+.labIntro,
+.study {
+  color: var(--sub);
+  line-height: 1.8;
+}
+.labIntro {
+  max-width: 49rem;
+  margin: 0 0 24px;
+}
+.inquiry {
+  padding: 22px 0 0;
+  line-height: 1.7;
+}
+.inquiry a {
+  color: var(--teal);
+  margin-right: 14px;
+}
+.study {
+  max-width: 50rem;
+  margin: 36px auto 0;
+}
+.study details {
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+}
+.study summary {
+  cursor: pointer;
+  color: var(--ink);
+}
+.lab .tabs {
+  flex-wrap: wrap;
+  row-gap: 0;
+}

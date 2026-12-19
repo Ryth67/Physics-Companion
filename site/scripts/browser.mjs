@@ -1,14 +1,20 @@
-import { chromium } from "playwright-core";
+import { chromium, request } from "playwright-core";
 import { preview } from "vite";
 import { mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
 mkdirSync("qa", { recursive: true });
-const server = await preview({
-  base: "/Physics-Companion/",
-  preview: { port: 5220, strictPort: true, host: "127.0.0.1" },
-});
-const root = "http://127.0.0.1:5220/Physics-Companion/";
+const online = process.argv.includes("--online");
+const server = online
+  ? null
+  : await preview({
+      base: "/Physics-Companion/",
+      preview: { port: 5220, strictPort: true, host: "127.0.0.1" },
+    });
+const root = online
+  ? "https://ryth67.github.io/Physics-Companion/"
+  : "http://127.0.0.1:5220/Physics-Companion/";
 const browser = await chromium.launch({ channel: "msedge" });
+const requests = await request.newContext();
 const errors = [],
   links = new Set();
 try {
@@ -21,7 +27,7 @@ try {
       colorScheme: "light",
       reducedMotion: "reduce",
     });
-    p.setDefaultTimeout(5000);
+    p.setDefaultTimeout(online ? 30000 : 5000);
     p.on("pageerror", (e) => errors.push(e.message));
     p.on("response", (r) => {
       if (r.status() >= 400) errors.push(r.status() + " " + r.url());
@@ -43,7 +49,7 @@ try {
       );
       assert.equal(await loc(".katex-error").count(), 0);
       await p.screenshot({
-        path: "qa/" + name + "-" + width + ".png",
+        path: (online ? "qa/live-" : "qa/") + name + "-" + width + ".png",
         fullPage,
       });
     };
@@ -165,6 +171,10 @@ try {
     await p.evaluate(() => scrollTo(0, 0));
     await snap("optics", true);
     await click(".tabs button", 2);
+    await p.goBack();
+    await p.waitForSelector(".optic");
+    await p.goForward();
+    await p.waitForSelector(".contour");
     for (let i = 0; i < 2; i++) {
       await click(".labHead .choices button", i);
       for (let j = 0; j < 4; j++) await click(".contour .choices button", j);
@@ -174,6 +184,16 @@ try {
     await p.evaluate(() => scrollTo(0, 0));
     await snap("contour", true);
     await click(".tabs button", 0);
+    for (const id of ["spring", "slits", "residue"]) {
+      await go("playground.html?experiment=" + id);
+      assert.equal(
+        await loc(".inquiry a").getAttribute("href"),
+        "playground.html?experiment=" + id,
+      );
+      await click(".study summary");
+      await click(".study summary", 1);
+      assert.equal(await loc(".study details[open]").count(), 2);
+    }
     await go("about.html");
     for (let i = 0; i < 7; i++) await click(".diagram button", i);
     await p.evaluate(() => scrollTo(0, 0));
@@ -219,12 +239,13 @@ try {
   for (const url of links) {
     if (url.startsWith("https://github.com/Ryth67/Physics-Companion")) continue;
     assert(url.startsWith(root), url);
-    const res = await fetch(url);
-    assert.equal(res.status, 200, url);
+    const res = online ? await requests.get(url) : await fetch(url);
+    assert.equal(online ? res.status() : res.status, 200, url);
   }
   console.log(links.size, "links checked");
   assert.deepEqual(errors, []);
 } finally {
+  await requests.dispose();
   await browser.close();
-  await server.close();
+  await server?.close();
 }

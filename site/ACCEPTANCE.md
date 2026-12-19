@@ -1,4 +1,15 @@
-# 官网 0.1.0 本地验收
+# 官网 v0.1.1 发布验收
+
+2026-12-19 · [正式站](https://ryth67.github.io/Physics-Companion/) · [工作流](https://github.com/Ryth67/Physics-Companion/actions/runs/50355187650) · [发布提交](https://github.com/Ryth67/Physics-Companion/commit/80d0b700dcccd38dbcdf490c4026cc8d0942ee2f)
+
+- 核查原仓库公开范围和历史。独立 codex/site 无父提交，44 项文件逐项列在 [清单](pages-files.txt)，不含学习应用安装包、PDF、用户数据库和 Git 历史。旧主分支已公开的材料与历史身份信息不受影响。发布前检查历史邮箱、常见密钥模式、个人路径和图片，检查范围有限。
+- 首次 build、测试及上传成功。初次 deploy 被环境仅允许 main 的规则拦截，将 codex/site 加入现有列表并重试成功。GitHub Actions 只上传 site/dist。生产首页加载 main-gBMbwBB-.js。首页、文档、版本、理念、实验室、分享图、favicon 和许可文件均返回 HTTP 200。
+- 重新跑过本地构建及 192×64 个振子采样、双缝极值和留数方向测试。正式 HTTPS 站点 Edge 159 无头实测 1440×960、768×1024、390×844，三组均通过。收集 26 个链接，检查站内响应，外部仓库链接单独核对。覆盖导航、双语与明暗切换、三种实验及独立链接、历史前进后退、推导与自测、脚本式 Tutor、文档和架构节点。未发现整页横向溢出。未请求真实模型。未做社交平台抓取、真机与跨浏览器复核，未在生产执行回滚。
+- [线上首页](qa/live-home-1440.png) · [手机首页](qa/live-home-390.png) · [手机实验](qa/live-oscillator-390.png) · [深色](qa/live-dark-1440.png) · [应用启动](qa/app-start.png)。复测见 [部署说明](README.md)。
+
+---
+
+# 历史记录 · 官网 0.1.0 本地验收
 
 2026-12-19 · Windows x64 · Edge 159.0.4402.55 无头浏览器 · 对应应用 v0.9.3-beta.1 RC。未公开部署。
 

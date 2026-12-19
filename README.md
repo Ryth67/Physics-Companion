@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/public/mark-dark.svg">
+  <img src="site/public/mark.svg" width="56" alt="">
+</picture>
+
 # Physics Companion
 
 [用户使用手册](docs/USER_GUIDE.md) · 从导入第一份讲义到交互训练、个人推导与备份恢复

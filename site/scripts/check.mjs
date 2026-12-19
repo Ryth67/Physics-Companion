@@ -67,3 +67,25 @@ function check(dir) {
 }
 check("dist");
 console.log("Static output and release policy passed.");
+
+// Keep the Pages artifact limited to the reviewed public assets.
+import { lstatSync } from 'node:fs';
+const permitted = [
+  /^(index|about|docs|releases|playground)\.html$/,
+  /^(mark|mark-dark|favicon)\.svg$|^(licenses\.txt|share\.png)$/,
+  /^product\/(ask|import|reader|reason|search|settings|source)\.png$/,
+  /^assets\/(main|react|math)-[\w-]+\.(css|js)$/,
+  /^assets\/(KaTeX_|inter-latin-|source-serif-4-latin-)[\w-]+\.(ttf|woff2?)$/
+];
+for (const item of readdirSync('dist',{recursive:true})) {
+ const path = 'dist/'+item;
+ const info = lstatSync(path);
+ assert(!info.isSymbolicLink());
+ if (info.isDirectory()) continue;
+ assert(permitted.some(re=>re.test(item.replaceAll('\\','/'))),item);
+}
+for (const name of ['index','about','docs','releases','playground']){
+ const page=read('dist/'+name+'.html')
+ for(const property of ['canonical','og:url','og:image','favicon.svg']) assert(page.includes(property));
+}
+console.log('Pages allowlist and metadata passed');

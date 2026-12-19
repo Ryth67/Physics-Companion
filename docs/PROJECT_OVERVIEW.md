@@ -1,6 +1,8 @@
 # 项目概览
 
-## 独立官网 0.1.0
+[正式官网 v0.1.1](https://ryth67.github.io/Physics-Companion/) · [部署与回退](../site/README.md) · [新增实验](../site/PLAYGROUND.md)。官网独立发布，学习应用保持内部 RC。
+
+## 独立官网 0.1.1
 
 [官网运行说明](../site/README.md) · [本地验收](../site/ACCEPTANCE.md)。在 site 目录独立安装和构建。仅 site/dist 用于静态托管。开发、预览与实验均无需启动学习应用。
 

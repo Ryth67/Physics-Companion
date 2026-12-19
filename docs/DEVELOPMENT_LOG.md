@@ -1,5 +1,12 @@
 # 开发日志
 
+## 2026-12-19 · 官网 v0.1.1 正式上线，应用品牌 RC 本地重建
+
+- .github/workflows/website.yml、site 的入口、public、src/playground、检查脚本和 README 已更新。官网发布分支 codex/site 由无父提交 80d0b70 建立。原仓库主分支和公开历史未修改，旧示例及历史身份信息的公开风险仍在。只发布 site/dist。首次环境拒绝部署后为该分支增加规则，重跑成功。[线上验收](../site/ACCEPTANCE.md)。
+- README、frontend/index.html、App.jsx、style.css 统一标志及主题。发现重开后恢复浅色，新增本机外观偏好。同步 BRAND、RELEASE_CANDIDATE、架构、数据模型、交互文档与 TODO。保留应用 RC，无安装包外发。Playground 模块接口和九项储备见 [指南](../site/PLAYGROUND.md)。
+- 线上 Edge 1440、768、390 像素，26 个链接，三实验、脚本 Tutor 和深链接通过。前端十组测试、双构建及后端 36 项通过。最终 ZIP 解包前端用拦截方式提供静态文件，单文件直接打开。两者通过浅深标志和重开检查，七张重拍截图与官网逐字节相同。ZIP 与 SHA-256 复核通过。
+- 未测试真实 AI、全新机器安装、实体手机或生产回滚。下一步独立环境验证和社交抓取检查。
+
 ## 2026-12-19 · 官网展示与指南调整
 
 site/scripts/lecture.mjs 和 capture.mjs 在临时副本中重排示例并重新截图。调整 main、Home、Guide、Information 和 browser 测试，增加理念导航，移除底部跳转，先讲 AI 配置。构建、数学、Edge 三档视口及 20 个链接检查通过。未测试真实模型。下一步人工复核，未部署。

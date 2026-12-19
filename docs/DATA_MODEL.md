@@ -1,5 +1,7 @@
 # 数据模型与兼容性
 
+实验定位通过 URL 参数 experiment=spring、slits 或 residue。未知值回到首项，切换支持浏览器历史。实验不保存到学习资料库。应用新增本机外观键 pc-appearance，取值 light 或 dark，缺省沿用浅色。未持久化模型选项或授权，无需迁移。
+
 ## 官网独立数据
 
 site 仅使用本地偏好键 `pc-site-lang` 与 `pc-site-theme`。发布状态由 [release.json](../site/src/content/release.json) 维护，未发布时两个下载地址均为空。实验在页面内计算，不写入学习记录，也不参与应用备份。原有应用数据模型和版本号不变。

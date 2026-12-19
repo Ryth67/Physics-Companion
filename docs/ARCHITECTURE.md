@@ -1,5 +1,9 @@
 # 架构与模块关系
 
+## 官网 0.1.1
+
+[实验目录](../site/src/playground/catalog.ts) 以 Experiment 注册独立 View 和双语 lesson。Lab 负责路由和统一讲解。GitHub Pages 从独立 codex/site 分支构建，仅部署 site/dist。参见 [回退流程](../site/README.md)。
+
 ## 官网边界
 
 site 是独立的 Vite 多页应用。五个 HTML 入口共享 React 导航、双语文案与主题。首页三维波包使用 Canvas 投影。实验室的参数经 playground/physics.ts 计算后由 plots.ts 绘制，教学对话使用预写分支。官网只展示学习应用架构和经审查的示例截图，运行时不连接应用后端、IndexedDB 或外部模型。构建与托管见 [官网说明](../site/README.md)。

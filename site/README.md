@@ -1,4 +1,4 @@
-# Physics Companion 官网 0.1.0
+# Physics Companion 官网 0.1.1
 
 独立的 React、TypeScript、Vite 多页面站点。仅静态展示与本地物理实验。站点使用独立 package.json、锁文件和许可证。学习应用的 Python 服务、浏览器资料库和 API 密钥均不参与运行。
 
@@ -42,10 +42,16 @@ npm.cmd run preview
 - 标志为 public/mark.svg，适合独立使用。字体由本地 Fontsource 和 KaTeX 提供。scripts/licenses.mjs 从已安装的生产依赖及 font-notice.txt 汇总许可，生成 public/licenses.txt 并随构建复制。字体声明依据应用已核对的 KaTeX 字体元数据及 SIL OFL 1.1。更新字体后重新核对。
 - 仅在更新产品图时运行 node scripts/capture.mjs。它通过 scripts/lecture.mjs 将 frontend/src/spring-demo.json 原文用 KaTeX 重排为官网示例 PDF，只在 qa 中的临时副本替换示例。原版来源为仓库相邻 release/Physics-Companion.html，在全新浏览器上下文中阻止 HTTP 请求并操作原创弹簧讲义。不可改为个人工作台地址。重新检查 public/product 下每张截图有无私人内容。独立源包无应用制品时直接沿用审核过的截图。
 - 先构建，再执行 node scripts/share.mjs 可使用品牌标志与实际波包画布生成 1200 × 630 分享图。scripts/snap.mjs 是开发阶段的布局快速截图，正式验收使用 test:browser。截图在 qa 下，不放进官网。
-- 增加实验时在 physics.ts 维护纯数学函数，在 plots.ts 绘制，使用 useScene 管理动画生命周期。测试完毕再向 Lab.tsx 增加入口。Tutor 只展示预写内容。
+- 增加实验时参照 [实验开发指南](PLAYGROUND.md) 新建模块并登记到 catalog.ts。Tutor 只展示预写内容。
 
-## 静态托管
+## 发布与回退
 
-vite.config.js 使用相对资源路径。运行构建后，只取 dist **内部**内容作为网站根目录。支持根路径及 /Physics-Companion/ 项目子路径，无需 SPA 重写。GitHub Pages 可在取得仓库维护者确认后使用单独 Pages 发布任务，以 site 为工作目录执行 npm ci 和 npm run build，上传 site/dist。请勿部署仓库根目录、应用 release、个人环境文件、qa 或开发日志。
+[正式官网](https://ryth67.github.io/Physics-Companion/) · [官网独立分支](https://github.com/Ryth67/Physics-Companion/tree/codex/site) · [首次成功工作流](https://github.com/Ryth67/Physics-Companion/actions/runs/50355187650)
 
-分享图预设目标为 https://ryth67.github.io/Physics-Companion/share.png。自定义域名或项目改名需先更新五个 HTML 文件中的 og:image，并在实际部署后核验公开链接和社交平台抓取。当前没有发布工作流，未配置自动推送或部署。
+[工作流](../.github/workflows/website.yml) 只响应 codex/site 推送，构建使用 Node 22.16.0、npm ci、构建和数学及静态检查。仅将 site/dist 交给 Pages。Pages 来源设为 GitHub Actions，github-pages 环境允许 codex/site。首次部署的内容来自无父提交 80d0b700dcccd38dbcdf490c4026cc8d0942ee2f。默认分支 main 的既有历史不会因官网分支而隐藏。
+
+1. 从 codex/site 单分支克隆到独立目录。使用已批准的 noreply 身份。不要合并应用仓库历史。在完整开发工作区生成截图和验收记录，先检查内容、来源和附件授权。使用 site/pages-files.txt 核对首次发布清单。新增模块需同时更新清单与自动测试。
+2. 只同步逐项审核后的文件到独立克隆。禁止复制整个工作区或打包 .env、qa、release、个人资料、旧示例和日志。检查暂存差异并复核新增图片。独立分支仅有生产构建所需文件和检查脚本。构建前进入 site 运行 npm ci --ignore-scripts、npm run build、npm test。
+3. 经授权后在克隆中正常提交并推送 codex/site，查看 Actions 的 build 和 deploy。只部署官网不更新应用版本。变更域名或子路径时检查五个 HTML 的 canonical、og:url、og:image 和浏览器测试根地址。
+4. 在完整工作区的 site 运行 node scripts/browser.mjs --online，复核线上链接、实验和三种宽度。对照首页脚本文件名及分享图。部署失败时先检查环境规则，可单独重试失败任务。
+5. 回退时在独立克隆中基于最新 codex/site 创建一个恢复提交。对单次更新使用 git revert <错误提交>，多次更新可用 git restore --source=<通过验收的提交> --staged --worktree -- . 恢复到已核验内容后审查并提交。仅在干净的官网专用克隆操作。正常推送触发同一工作流，再做线上验证。不要强推、重置远程或改写历史。

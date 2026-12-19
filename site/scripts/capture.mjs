@@ -28,6 +28,9 @@ const shot = async (name) => {
   console.log(name);
 };
 try {
+  await p.goto(pathToFileURL(resolve("../release/Physics-Companion.html")).href);
+  await p.waitForSelector(".welcome svg");
+  await p.screenshot({path:"qa/app-start.png"});
   await p.goto(base);
   await click(".firstUse button");
   await p

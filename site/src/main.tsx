@@ -77,7 +77,7 @@ function App() {
   }, [cn, dark]);
   const brand = (
     <a className="brand" href="./">
-      <img src="./mark.svg" alt="" />
+      <img src={dark ? "./mark-dark.svg" : "./mark.svg"} alt="" />
       Physics Companion
     </a>
   );
