@@ -1,55 +1,73 @@
-// Real functions on [-π,π] with inner product ∫uv / π.
+// All periodic examples use the real, unweighted inner product on [0, 2π].
 export const pi = Math.PI;
-export const f = (x: number) => (2 / pi) * Math.asin(Math.sin(x));
-export const g = Math.cos;
-export const energy = 2 / 3;
-export const coordinates = (n: number) =>
-  Array.from({ length: n }, (_, j) => {
-    const x = -pi + (2 * pi * j) / n;
-    return { x, y: f(x) };
+export const period = 2 * pi;
+export const counts = [2, 3, 5, 10, 20];
+export const square = (x: number) => x * x;
+export function samples(n: number) {
+  return Array.from({ length: n }, (_, i) => {
+    const x = i / (n - 1);
+    return { x, y: square(x) };
   });
-export const mix = (a: number, b: number) => (x: number) => a * f(x) + b * g(x);
-export function geometry(r: number) {
-  const u = Math.sqrt(energy),
-    v = Math.hypot(r * u, 1),
-    dot = r * energy;
-  return { u, v, dot, angle: (Math.atan2(1, r * u) * 180) / pi };
 }
-// For any positive real frequency. Integer samples reduce to sine-series coefficients.
-export function integral(w: number) {
-  if (w === 0) return 0;
-  if (Number.isInteger(w))
-    return w % 2 === 0 ? 0 : (8 * Math.sin((w * pi) / 2)) / (pi * w) ** 2;
-  return (4 * (2 * Math.sin((pi * w) / 2) - Math.sin(pi * w))) / (pi * w) ** 2;
+
+export const linear = (a: number, b: number) => (x: number) =>
+  a * Math.sin(x) + b * Math.cos(x);
+export function phase(degrees: number) {
+  const phi = (degrees * pi) / 180;
+  const dot = degrees === 90 ? 0 : pi * Math.cos(phi);
+  const norm = Math.sqrt(pi);
+  const cos = Math.min(1, Math.max(-1, dot / (norm * norm)));
+  return {
+    g: (x: number) => Math.sin(x + phi),
+    norm,
+    dot,
+    angle: (Math.acos(cos) * 180) / pi,
+  };
 }
-export function projection(w: number) {
-  const dot = integral(w),
-    square = 1 - Math.sin(2 * pi * w) / (2 * pi * w);
-  // Piecewise antiderivative on [0,π], using evenness of the product.
-  const cuts = [0, pi / 2, pi];
-  for (let n = 1; n < w; n++) cuts.push((n * pi) / w);
+export const signal = (x: number) => Math.sin(x) + 0.5 * Math.sin(3 * x);
+export const partial = (terms: number) => (x: number) =>
+  (terms === 1 ? Math.sin(x) : signal(x)) +
+  (terms === 3 ? 0.3 * Math.cos(5 * x) : 0);
+export const target = partial(3);
+
+// ∫₀ˣ cos(ωt) dt, including the zero-frequency limit.
+function cosineIntegral(w: number, x: number) {
+  return w === 0 ? x : Math.sin(w * x) / w;
+}
+export function projection(k: number) {
+  if (!(k > 0 && Number.isFinite(k)))
+    throw new RangeError("Expected a positive frequency");
+  const probe = (x: number) => Math.sin(k * x);
+  const product = (x: number) => signal(x) * probe(x);
+  const pair = (n: number, x: number) =>
+    (cosineIntegral(n - k, x) - cosineIntegral(n + k, x)) / 2;
+  const primitive = (x: number) => pair(1, x) + 0.5 * pair(3, x);
+  // f = sin x (2.5 − 2 sin² x). Its only interior zero is π.
+  // Split at that zero and every probe zero before adding signed areas.
+  const cuts = [0, pi, period];
+  for (let j = 1; j < 2 * k; j++) cuts.push((j * pi) / k);
   cuts.sort((a, b) => a - b);
   let positive = 0,
     negative = 0;
-  for (let j = 1; j < cuts.length; j++) {
-    const left = cuts[j - 1],
-      right = cuts[j];
-    const slope = right <= pi / 2 ? 2 / pi : -2 / pi;
-    const primitive = (x: number) =>
-      (-f(x) * Math.cos(w * x)) / w + (slope * Math.sin(w * x)) / w ** 2;
-    const area = (2 * (primitive(right) - primitive(left))) / pi;
+  for (let i = 1; i < cuts.length; i++) {
+    const area = primitive(cuts[i]) - primitive(cuts[i - 1]);
     if (area > 0) positive += area;
     else negative += area;
   }
-  return { dot, positive, negative, square, coefficient: dot / square };
-}
-export const spectrum = Array.from({ length: 15 }, (_, i) => integral(i + 1));
-export function series(n: number) {
-  const terms = spectrum.slice(0, n);
-  const value = (x: number) =>
-    terms.reduce((sum, c, i) => sum + c * Math.sin((i + 1) * x), 0);
-  const error = Math.sqrt(
-    Math.max(0, 1 - terms.reduce((sum, c) => sum + c * c, 0) / energy),
-  );
-  return { value, error };
+  const dot = Number.isInteger(k)
+    ? k === 1
+      ? pi
+      : k === 3
+        ? pi / 2
+        : 0
+    : primitive(period);
+  const normSquared = pi - cosineIntegral(2 * k, period) / 2;
+  return {
+    probe,
+    product,
+    positive,
+    negative,
+    dot,
+    coefficient: dot / normSquared,
+  };
 }

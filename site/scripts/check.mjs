@@ -101,89 +101,88 @@ const analysis = ts.transpile(read("src/playground/fourier.ts"), {
 const F = await import(
   "data:text/javascript;base64," + Buffer.from(analysis).toString("base64")
 );
-const { pi, f, g } = F;
-// Independent midpoint quadrature, including the 1/π normalization.
-const quad = (fn) => {
-  let total = 0;
-  const count = 32768;
-  for (let j = 0; j < count; j++)
-    total += fn(-pi + ((j + 0.5) * 2 * pi) / count);
-  return (total * 2) / count;
-};
-for (let n = 2; n <= 64; n++) {
-  const a = F.coordinates(n);
-  assert.equal(a.length, n);
-  a.forEach(({ x, y }, i) => {
-    near(x / pi, -1 + (2 * i) / n);
-    near(y, Math.sign(x) * (1 - Math.abs((2 * Math.abs(x)) / pi - 1)), 1e-7);
+
+const { pi, period } = F;
+assert.deepEqual(F.counts, [2, 3, 5, 10, 20]);
+for (const n of F.counts) {
+  const points = F.samples(n);
+  assert.equal(points.length, n);
+  points.forEach(({ x, y }, i) => {
+    near(x, i / (n - 1));
+    near(y, x * x);
   });
 }
-near(F.mix(1.25, -0.75)(pi / 2), 1.25);
-near(F.mix(1.25, -0.75)(0), -0.75);
-for (const r of [-1.5, -0.75, 0, 0.6, 1.5]) {
-  const { u, v, dot, angle } = F.geometry(r);
-  const h = (x) => r * f(x) + g(x);
-  near(
-    dot,
-    quad((x) => f(x) * h(x)),
-    1e-7,
-  );
-  near(
-    u * u,
-    quad((x) => f(x) ** 2),
-    1e-7,
-  );
-  near(
-    v * v,
-    quad((x) => h(x) ** 2),
-    1e-7,
-  );
-  near(Math.cos((pi * angle) / 180), dot / u / v);
+for (let a = -14; a <= 14; a++)
+  for (let b = -14; b <= 14; b++) {
+    const h = F.linear(a / 10, b / 10);
+    near(h(0), b / 10);
+    near(h(pi / 2), a / 10);
+    near(h(pi / 4), (a + b) / 10 / Math.SQRT2);
+  }
+// Independent numerical check over the full teaching interval.
+function integral(fn) {
+  const n = 32768;
+  let sum = 0;
+  for (let j = 0; j < n; j++) sum += fn(((j + 0.5) * period) / n);
+  return (sum * period) / n;
 }
-near(F.geometry(0).angle, 90);
-near(F.integral(0), 0);
-for (let i = 5; i <= 160; i++) {
-  const w = i / 20,
-    test = (x) => Math.sin(w * x),
-    prod = (x) => test(x) * f(x);
-  const { positive, negative, dot, square, coefficient } = F.projection(w);
+for (let degrees = 0; degrees <= 180; degrees++) {
+  const { angle, dot, norm, g } = F.phase(degrees);
+  near(angle, degrees, 2e-6);
+  near(dot, pi * Math.cos((degrees * pi) / 180));
+  near(norm, Math.sqrt(pi));
+  if (degrees % 15 === 0) {
+    near(
+      integral((x) => Math.sin(x) * g(x)),
+      dot,
+    );
+    near(
+      integral((x) => g(x) ** 2),
+      pi,
+    );
+  }
+}
+assert.equal(F.phase(90).dot, 0);
+for (let i = 10; i <= 60; i++) {
+  const k = i / 10;
+  const { dot, positive, negative, coefficient, probe } = F.projection(k);
+  const product = (x) =>
+    (Math.sin(x) + 0.5 * Math.sin(3 * x)) * Math.sin(k * x);
   near(
     positive,
-    quad((x) => Math.max(0, prod(x))),
+    integral((x) => Math.max(0, product(x))),
     1e-6,
   );
   near(
     negative,
-    quad((x) => Math.min(0, prod(x))),
+    integral((x) => Math.min(0, product(x))),
     1e-6,
   );
-  near(dot, positive + negative, 1e-7);
+  near(dot, positive + negative);
   near(
-    square,
-    quad((x) => test(x) ** 2),
-    1e-7,
-  );
-  near(
-    quad((x) => (f(x) - coefficient * test(x)) * test(x)),
+    integral((x) => product(x) - coefficient * probe(x) ** 2),
     0,
     1e-7,
   );
-  near(F.integral(-w), -dot, 1e-7);
+  if (Number.isInteger(k)) {
+    const c = k === 1 ? 1 : k === 3 ? 0.5 : 0;
+    near(coefficient, c);
+    near(dot, c * pi);
+  }
 }
-let prev = 1;
-for (let n = 1; n <= 15; n++) {
-  const { error, value } = F.series(n);
-  assert(error <= prev);
-  if (n % 2 === 0) near(error, prev);
-  else assert(error < prev);
+assert(Math.abs(F.projection(1.2).dot) > 1e-4);
+for (let count = 1; count <= 3; count++) {
+  const reconstructed = F.partial(count);
+  const residual = (x) =>
+    Math.sin(x) +
+    0.5 * Math.sin(3 * x) +
+    0.3 * Math.cos(5 * x) -
+    reconstructed(x);
   near(
-    F.integral(n),
-    quad((x) => f(x) * Math.sin(n * x)),
-    1e-7,
+    integral((x) => residual(x) ** 2),
+    pi * [0.34, 0.09, 0][count - 1],
   );
-  near(error, Math.sqrt(quad((x) => (value(x) - f(x)) ** 2) / F.energy), 1e-6);
-  prev = error;
 }
 console.log(
-  "Function spaces passed: 63 sample grids, geometry, 156 probe frequencies, 15 Fourier sums",
+  "Five chapters passed: 5 vectors, 841 sums, 181 angles, 51 probes, 3 reconstructions",
 );

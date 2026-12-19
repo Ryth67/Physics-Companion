@@ -1,224 +1,204 @@
+.lab.reading {
+  padding-top: 18px;
+}
+.lab.reading .tabs {
+  justify-content: center;
+}
 .functions {
-  --copper: #b15024;
+  --copper: #ac5022;
+  max-width: 800px;
+  margin: auto;
+  line-height: 1.8;
   font-variant-numeric: tabular-nums;
 }
 [data-theme="dark"] .functions {
-  --copper: #f39e70;
+  --copper: #f2a16e;
 }
-.functions .labHead h2 {
-  font-size: clamp(24px, 3vw, 40px);
+.functions .lessonTitle {
+  padding: 56px 0 40px;
 }
-.pathSteps {
-  display: flex;
-  gap: 10px;
-  justify-content: space-between;
-}
-.pathSteps button {
-  flex: 1;
-  background: transparent;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  text-align: left;
-  font-size: 14px;
-  line-height: 1.35;
-  border-top: 2px solid var(--line);
-  padding: 12px 0;
-  color: var(--sub);
-  min-height: 44px;
-}
-.pathSteps button b {
-  font-weight: 500;
-}
-.pathSteps button[aria-current],
-.pathSteps button:hover {
-  color: var(--teal);
-  border-color: currentColor;
-}
-.pathSteps span {
-  font-size: 12px;
-  letter-spacing: 0.06em;
-}
-.functionDesk {
-  display: grid;
-  grid-template-columns: minmax(0, 1.85fr) minmax(322px, 1fr);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--white);
-  overflow: hidden;
-}
-.figures {
-  padding: 20px 24px;
-  min-width: 0;
-  align-self: center;
-}
-.functionDesk aside {
-  padding: 24px clamp(20px, 2.5vw, 42px);
-  background: var(--soft);
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-.functions .slider {
-  margin: 0 0 12px;
-}
-.functions .slider input {
-  height: 32px;
-  margin: 0;
-}
-.functions strong {
-  font-weight: 550;
-  color: var(--teal);
+.lessonTitle h1 {
+  font-size: clamp(36px, 4.4vw, 62px);
+  margin: 18px 0;
 }
 .functions p {
-  font-size: 15px;
-  line-height: 1.7;
+  margin: 12px 0 0;
+  color: var(--dim);
+  text-wrap: pretty;
 }
-.functions .formula {
-  font-size: 17px;
+.lessonTitle p {
+  font-size: clamp(16px, 1.5vw, 19px);
 }
-.plotKey {
+.chapter {
+  padding: 50px 0 62px;
+  border-top: 1px solid var(--line);
+}
+.chapterQuestion {
   display: flex;
   align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  font-size: 14px;
-  margin: 6px 0 8px;
-  line-height: 1.5;
+  gap: 14px;
+  color: var(--teal);
+  font-size: 15px;
 }
-.figures svg + .plotKey {
-  border-top: 1px solid var(--line);
-  padding-top: 15px;
-  margin-top: 16px;
+.chapterQuestion span {
+  font:
+    500 13px Inter,
+    sans-serif;
+  letter-spacing: 0.08em;
 }
-.plotKey span:before {
+.chapterQuestion span:after {
   content: "";
   display: inline-block;
-  width: 14px;
-  margin: 0 6px 4px 0;
-  border-top: 2px solid currentColor;
+  vertical-align: middle;
+  width: 30px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.65;
+  margin-left: 14px;
 }
-.samples,
-.probeKeys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+.chapter h2 {
+  font-size: clamp(26px, 3vw, 38px);
+  margin: 10px 0 16px;
+  line-height: 1.3;
 }
-.samples {
-  max-height: 104px;
-  overflow: auto;
-  padding: 3px;
+.chapter figure {
+  margin: 26px 0 16px;
 }
-.samples button,
-.probeKeys button {
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  font-size: 13px;
-  min-width: 53px;
-  min-height: 36px;
-  padding: 4px;
-  color: var(--dim);
+.chapter svg {
+  overflow: visible;
 }
-.samples button:hover,
-.samples button[aria-pressed="true"] {
-  background: var(--copper);
-  color: var(--white);
-  border-color: var(--copper);
-}
-.probeKeys button {
-  background: var(--white);
-  padding-inline: 8px;
-}
-.probeKeys button[aria-pressed="true"] {
-  color: var(--teal);
-  border-color: currentColor;
-}
-.vecPlane {
-  height: 200px;
-  display: block;
-  width: 100%;
-}
-.functions progress {
-  display: block;
-  width: 100%;
-  height: 8px;
-  accent-color: var(--teal);
-  margin: 10px 0;
-}
-.explain,
-.explanation,
-.bridge p {
-  color: var(--dim);
-}
-.explain {
-  padding-top: 12px;
-  margin-top: 10px;
-  border-top: 1px solid var(--line);
-}
-.explain :last-child {
-  margin-bottom: 0;
-}
-.bridge {
-  margin: 38px auto;
-  max-width: 750px;
-}
-.bridge h3 {
-  font: 500 clamp(22px, 3vw, 32px) var(--serif);
-}
-.bridge strong {
-  display: block;
-  text-align: center;
-  margin: 10px 0;
-}
-.fsNav,
-.fsNav button {
+.curveKeys,
+.productHeading,
+.valueLine,
+.mathRow,
+.sampleVector,
+.rebuild {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 26px;
 }
-.fsNav {
+.curveKeys,
+.productHeading {
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+.curveKeys span:where(.dashed, .dotted),
+.curveKeys > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.curveKeys > span:before {
+  display: inline-block;
+  width: 22px;
+  border-top: 2px solid currentColor;
+  content: "";
+}
+.curveKeys .dashed:before {
+  border-top-style: dashed;
+}
+.curveKeys .dotted:before {
+  border-top: 3px dotted;
+}
+.productHeading {
+  margin-top: 22px;
+  font-size: 14px;
+}
+.sampleVector {
+  gap: 6px;
+  color: var(--copper);
+  margin: 16px auto;
+  line-height: 1.6;
+}
+.entries {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 0.45em;
+  font: 18px/1.6 var(--serif);
+}
+.chapter .lessonControl {
+  display: block;
+  max-width: 540px;
+  margin: 14px auto;
+  cursor: pointer;
+}
+.lessonControl span {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--line);
-  padding: 12px 0 25px;
+  font-size: 15px;
 }
-.fsNav button:disabled {
-  opacity: 0.38;
-  cursor: default;
+.lessonControl output,
+.valueLine strong {
+  font-weight: 550;
+  color: var(--teal);
+  margin-left: 0.4em;
 }
-.functions button,
-.functions input {
-  touch-action: manipulation;
+.lessonControl input {
+  display: block;
+  accent-color: var(--teal);
+  width: 100%;
+  cursor: pointer;
+  height: 38px;
+  margin: 0;
+  touch-action: pan-y;
 }
-@media (max-width: 940px) {
-  .functionDesk {
-    display: flex;
-    flex-direction: column;
+.functions .takeaway {
+  margin: 22px 0 0;
+  color: var(--ink);
+  border-left: 2px solid var(--teal);
+  padding-left: 17px;
+}
+.functions .formula {
+  margin: 15px auto;
+  font-size: 18px;
+  max-width: 100%;
+}
+.mathRow {
+  font-size: 16px;
+  gap: 22px 34px;
+}
+.mathRow.integral {
+  font-size: 18px;
+  color: var(--teal);
+  margin: 24px auto;
+}
+.valueLine {
+  font-size: 17px;
+}
+.rebuild {
+  margin: 22px 0 0;
+  gap: 14px;
+  color: var(--sub);
+  font-size: 14px;
+}
+.functions .mathNote {
+  font-size: 14px;
+  color: var(--sub);
+}
+.lessonEnd {
+  margin-top: 44px;
+}
+.lessonEnd h3 {
+  font: 500 clamp(22px, 2.5vw, 30px)/1.35 var(--serif);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sampleDot {
+    animation: appearPoint 140ms ease-out;
   }
-  .functionDesk aside {
-    display: contents;
+  @keyframes appearPoint {
+    from {
+      opacity: 0.25;
+    }
+    to {
+      opacity: 1;
+    }
   }
-  .operation {
-    order: -1;
-    background: var(--soft);
-    padding: 14px 20px 4px;
-  }
-  .operation .probeKeys {
-    padding-bottom: 12px;
-  }
-  .explain {
-    padding: 16px 20px;
-    margin: 0;
-    background: var(--soft);
-  }
-  .figures {
-    width: 100%;
-    padding: 12px 10px;
-  }
-  .pathSteps button {
-    flex-direction: column;
-    align-items: start;
-    gap: 4px;
+  .chapter .btn {
+    transition: background-color 0.15s ease;
   }
 }
 @media (max-width: 730px) {
@@ -229,75 +209,66 @@
   .lab .tabs button {
     min-height: 44px;
   }
-  .pathSteps button:not([aria-current]) b {
-    display: none;
+  .lab.reading {
+    padding-top: 8px;
   }
-  .pathSteps button {
-    align-items: center;
-    justify-content: center;
-    padding: 8px 0;
+  .functions .lessonTitle {
+    padding: 32px 0 24px;
   }
-  .pathSteps button[aria-current] {
-    flex: 3;
+  .chapter {
+    padding: 32px 0 40px;
   }
-  .pathSteps {
-    gap: 6px;
+  .chapter p,
+  .lessonTitle p {
+    font-size: 15px;
+    line-height: 1.75;
   }
-  .pathSteps span {
+  .chapter figure {
+    margin-top: 19px;
+  }
+  .chapter h2 {
+    font-size: 25px;
+  }
+  .chapterQuestion {
+    font-size: 14px;
+  }
+  .curveKeys,
+  .productHeading {
     font-size: 13px;
+    gap: 8px 12px;
   }
-  .functions .labHead {
-    gap: 12px;
-  }
-  .functions .labHead .round {
-    flex-shrink: 0;
+  .curveKeys > span:before {
+    width: 14px;
   }
   .functions .formula {
     font-size: 15px;
   }
-  .samples button {
-    min-height: 40px;
+  .functions .lessonControl input {
+    height: 44px;
   }
-  .functions .slider input {
-    height: 38px;
+  .valueLine,
+  .mathRow,
+  .mathRow.integral {
+    font-size: 15px;
+    gap: 18px;
   }
-  .functions .slider {
-    margin-bottom: 3px;
+  .entries {
+    font-size: 16px;
   }
-  .functions .plotKey {
-    font-size: 13px;
-    gap: 8px;
+  .functions .takeaway {
+    padding-left: 12px;
+  }
+  .functions .lessonEnd .formula {
+    font-size: 14px;
   }
 }
 
-.pathSteps {
-  scroll-margin-top: 90px;
-}
-
-.functions .promptLine {
-  margin: 6px 0 18px;
-}
-.functions .explanation {
-  margin: 16px 0 10px;
-}
-.functions .explain p {
-  margin: 10px 0;
-}
-.functions .explain p:last-child {
-  margin-bottom: 0;
-}
-.functions .explain .probeKeys {
-  margin-top: 12px;
-}
-.functions .bridge p {
-  margin: 14px 0;
-}
-.functions .probeKeys button {
-  min-height: 40px;
-}
-.vecPlane {
-  height: 225px;
-}
-.functions .operation .slider input {
-  min-height: 38px;
+@media (max-width: 359px) {
+  .functions .formula,
+  .functions .lessonEnd .formula {
+    font-size: 12.5px;
+  }
+  .functions .chapter h2 {
+    font-size: 23px;
+  }
 }

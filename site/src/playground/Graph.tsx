@@ -10,6 +10,10 @@ type Axes = {
   x: (v: number) => number;
   y: (v: number) => number;
   path: (fn: (x: number) => number) => string;
+  between: (
+    first: (x: number) => number,
+    second: (x: number) => number,
+  ) => string;
   width: number;
   height: number;
 };
@@ -48,12 +52,18 @@ export function Graph({
     38 + ((width - 55) * (v - xrange[0])) / (xrange[1] - xrange[0]);
   const y = (v: number) =>
     10 + ((height - 36) * (yrange[1] - v)) / (yrange[1] - yrange[0]);
-  const path = (fn: (x: number) => number) => {
+  const path = (fn: (x: number) => number, reverse = false) => {
     const count = 4 * Math.ceil(Math.max(120, width / 4));
     let d = "";
     for (let i = 0; i <= count; i++) {
-      const v = xrange[0] + ((xrange[1] - xrange[0]) * i) / count;
-      d += (i ? "L" : "M") + x(v).toFixed(2) + " " + y(fn(v)).toFixed(2);
+      const v =
+        xrange[0] +
+        ((xrange[1] - xrange[0]) * (reverse ? count - i : i)) / count;
+      d +=
+        (i || reverse ? "L" : "M") +
+        x(v).toFixed(2) +
+        " " +
+        y(fn(v)).toFixed(2);
     }
     return d;
   };
@@ -68,7 +78,7 @@ export function Graph({
       style={{ display: "block", overflow: "hidden" }}
     >
       <g
-        fontSize="12"
+        fontSize={width < 430 ? 12 : 14}
         fill={sub}
         style={{ fontVariantNumeric: "tabular-nums" }}
       >
@@ -76,8 +86,9 @@ export function Graph({
           <g key={v}>
             <path
               d={`M${x(v)} 10V${height - 26}`}
-              stroke="var(--line)"
-              strokeDasharray="3 4"
+              stroke={v === 0 ? sub : "var(--line)"}
+              strokeDasharray={v === 0 ? undefined : "3 4"}
+              strokeOpacity={v === 0 ? 0.65 : 1}
             />
             <text x={x(v)} y={height - 6} textAnchor="middle">
               {t}
@@ -97,7 +108,14 @@ export function Graph({
           </g>
         ))}
       </g>
-      {children({ x, y, path, width, height })}
+      {children({
+        x,
+        y,
+        path,
+        width,
+        height,
+        between: (a, b) => path(a) + path(b, true) + "Z",
+      })}
     </svg>
   );
 }
@@ -105,10 +123,12 @@ export function Trace({
   d,
   color = teal,
   dashed = false,
+  dotted = false,
 }: {
   d: string;
   color?: string;
   dashed?: boolean;
+  dotted?: boolean;
 }) {
   return (
     <path
@@ -116,7 +136,7 @@ export function Trace({
       fill="none"
       stroke={color}
       strokeWidth={dashed ? 1.8 : 2.35}
-      strokeDasharray={dashed ? "6 4" : undefined}
+      strokeDasharray={dotted ? "2 5" : dashed ? "7 5" : undefined}
       strokeLinejoin="round"
       strokeLinecap="round"
     />
@@ -156,40 +176,6 @@ export function SignedArea({
         </g>
       ))}
       <Trace d={d} color={ink} />
-    </g>
-  );
-}
-export function Arrow({
-  x,
-  y,
-  color,
-  label,
-}: {
-  x: number;
-  y: number;
-  color: string;
-  label: string;
-}) {
-  const len = Math.hypot(x, y);
-  if (len < 0.1) return null;
-  return (
-    <g fill={color}>
-      <g transform={`rotate(${(Math.atan2(y, x) * 180) / Math.PI})`}>
-        <line x2={len} stroke={color} strokeWidth="2.4" />
-        <path
-          transform={`translate(${len} 0) scale(${Math.min(1, len / 11)})`}
-          d="M0 0L-10 -4V4Z"
-        />
-      </g>
-      <text
-        x={x + (x >= 0 ? 9 : -9)}
-        textAnchor={x >= 0 ? "start" : "end"}
-        y={y + 5}
-        fontSize="15"
-        fontStyle="italic"
-      >
-        {label}
-      </text>
     </g>
   );
 }

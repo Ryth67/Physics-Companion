@@ -1,796 +1,672 @@
-import { useState } from "react";
-import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
-import type { Experiment } from "./catalog";
+import { useState, type ReactNode } from "react";
+import katex from "katex";
 import { Formula, useT } from "../ui";
+import type { Experiment } from "./catalog";
+import { Graph, Trace, SignedArea, teal, copper, ink } from "./Graph";
 import {
-  Graph,
-  Trace,
-  SignedArea,
-  Arrow,
-  teal,
-  copper,
-  sub,
-  ink,
-} from "./Graph";
-import {
-  pi,
-  f,
-  g,
-  mix,
-  coordinates,
-  geometry,
+  counts,
+  square,
+  samples,
+  linear,
+  phase,
+  period,
+  signal,
   projection,
-  series,
-  spectrum,
-  integral,
+  partial,
+  target,
 } from "./fourier";
 import "../styles/functions.css";
 
-const num = (x: number, d = 3) =>
-  (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toFixed(d).replace("-", "−");
-const ticks: [number, string][] = [
-  [-pi, "−π"],
-  [-pi / 2, "−π/2"],
-  [0, "0"],
-  [pi / 2, "π/2"],
-  [pi, "π"],
-];
-const symmetric = (max: number): [number, string][] => [
-  [-max, "−" + max],
-  [0, "0"],
-  [max, String(max)],
-];
-const triangle = String.raw`f(x)=\tfrac{2}{\pi}\arcsin(\sin x)`;
+const tex = String.raw;
+const fmt = (n: number, d = 2) =>
+  (Math.abs(n) < 0.5 * 10 ** -d ? 0 : n).toFixed(d).replace("-", "−");
+const tidy = (n: number) => String(+n.toFixed(3)).replace("-", "−");
+function M({ children }: { children: string }) {
+  return (
+    <span
+      className="inline-math"
+      dangerouslySetInnerHTML={{
+        __html: katex.renderToString(children, { trust: false }),
+      }}
+    />
+  );
+}
+
+function Chapter({
+  number,
+  title,
+  question,
+  children,
+}: {
+  number: number;
+  title: string;
+  question: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="chapter" aria-labelledby={"chapter-" + number}>
+      <div className="chapterQuestion">
+        <span>0{number}</span>
+        {question}
+      </div>
+      <h2 id={"chapter-" + number}>{title}</h2>
+      {children}
+    </section>
+  );
+}
 function Slider({
   label,
+  value,
+  set,
   min,
   max,
   step = 1,
-  v,
-  set,
+  display,
 }: {
   label: string;
+  value: number;
+  set: (x: number) => void;
   min: number;
   max: number;
   step?: number;
-  v: number;
-  set: (n: number) => void;
+  display?: string;
 }) {
   return (
-    <label className="slider">
+    <label className="lessonControl">
       <span>
         {label}
-        <output>{num(v, step === 1 ? 0 : 2)}</output>
+        <output>{display ?? fmt(value, 1)}</output>
       </span>
       <input
-        aria-label={label}
         type="range"
         min={min}
         max={max}
-        value={v}
         step={step}
+        value={value}
+        aria-label={label}
+        aria-valuetext={display ?? fmt(value, 1)}
         onChange={(e) => set(e.currentTarget.valueAsNumber)}
       />
     </label>
   );
 }
-function Plane({
-  a,
-  b,
-  geometryMode = false,
+function Takeaway({ children }: { children: ReactNode }) {
+  return <p className="takeaway">{children}</p>;
+}
+
+const radians: [number, string][] = [
+  [0, "0"],
+  [period / 4, "π/2"],
+  [period / 2, "π"],
+  [(3 * period) / 4, "3π/2"],
+  [period, "2π"],
+];
+type Line = {
+  label: string;
+  fn: (x: number) => number;
+  color: string;
+  style?: "dashed" | "dotted";
+};
+function Waves({
+  lines,
+  height = 248,
+  extent = 1,
+  band = false,
 }: {
-  a: number;
-  b: number;
-  geometryMode?: boolean;
+  lines: Line[];
+  height?: number;
+  extent?: number;
+  band?: boolean;
 }) {
-  const t = useT();
-  const u = geometryMode ? Math.sqrt(2 / 3) : 1;
-  const x = 85 * a * u,
-    y = -85 * b;
-  const angle = Math.atan2(-y, x);
   return (
-    <svg
-      className="vecPlane"
-      viewBox="-180 -144 360 288"
-      role="img"
-      aria-label={
-        geometryMode
-          ? t("函数夹角与垂直投影", "Angle and orthogonal projection")
-          : t("两个向量首尾相接", "Tip-to-tail vector addition")
-      }
+    <>
+      <div className="curveKeys">
+        {lines.map(({ label, color, style }) => (
+          <span key={label} style={{ color }} className={style}>
+            <M>{label}</M>
+          </span>
+        ))}
+      </div>
+      <Graph
+        label={lines.map((l) => l.label).join(", ")}
+        height={height}
+        xrange={[0, period]}
+        yrange={[-extent * 1.15, extent * 1.15]}
+        xticks={radians}
+        yticks={[
+          [-extent, "−" + extent],
+          [0, "0"],
+          [extent, String(extent)],
+        ]}
+      >
+        {({ path, between }) => (
+          <>
+            {band && (
+              <path
+                fill={copper}
+                opacity=".16"
+                d={between(lines[0].fn, lines[1].fn)}
+              />
+            )}
+            {lines.map(({ label, fn, color, style }) => (
+              <Trace
+                key={label}
+                d={path(fn)}
+                color={color}
+                dashed={style === "dashed"}
+                dotted={style === "dotted"}
+              />
+            ))}
+          </>
+        )}
+      </Graph>
+    </>
+  );
+}
+function Sampling() {
+  const t = useT();
+  const [index, set] = useState(1);
+  const n = counts[index],
+    data = samples(n);
+  return (
+    <Chapter
+      number={1}
+      title={t("从几个数字到一条曲线", "From a few numbers to a curve")}
+      question={t("函数也是向量？", "Can a function be a vector?")}
     >
-      <path d="M-154 0H154M0 -134V134" stroke={sub} strokeOpacity=".5" />
-      <path
-        d={`M0 ${y}H${x}V0`}
-        fill="none"
-        stroke={sub}
-        strokeDasharray="4 4"
-      />
-      {geometryMode ? (
-        <>
-          <path
-            d={`M34 0A34 34 0 0 0 ${34 * Math.cos(angle)} ${-34 * Math.sin(angle)}`}
-            fill="none"
-            stroke={ink}
-          />
-          <text
-            x={50 * Math.cos(angle / 2)}
-            y={-50 * Math.sin(angle / 2) + 3}
-            fill={ink}
-          >
-            θ
-          </text>
-          <Arrow x={85 * u} y={0} color={teal} label="f" />
-          <Arrow x={x} y={y} color={copper} label="h" />
-          <circle cx={x} cy={0} r="4" fill={copper} />
-          <text x={x} y={22} textAnchor="middle" fill={copper} fontSize={16}>
-            rf
-          </text>
-          {a === 0 && <path d="M12 0V-12H0" stroke={teal} fill="none" />}
-        </>
-      ) : (
-        <>
-          <Arrow x={x} y={0} color={teal} label={y ? "au" : ""} />
-          <g transform={`translate(${x} 0)`}>
-            <Arrow x={0} y={y} color={copper} label="" />
-          </g>
-          <Arrow x={x} y={y} color={ink} label="s" />
-          {Math.abs(y) > 38 && (
-            <text
-              x={x + (x > 0 ? 10 : -10)}
-              y={y / 2 + 4}
-              textAnchor={x > 0 ? "start" : "end"}
-              fill={copper}
-            >
-              bv
-            </text>
+      <p>
+        {t("在 ", "Take ")}
+        <M>{tex`f(x)=x^2,\;x\in[0,1]`}</M>
+        {t(
+          " 上等距取点，从左到右记下每个点的高度。拖动滑块，看看这列数字怎样变长。",
+          " on the unit interval. Sample it evenly from left to right and move the slider to watch the list of heights grow.",
+        )}
+      </p>
+      <figure>
+        <Graph
+          label={t(
+            "区间 [0,1] 上的抛物线和采样点",
+            "Parabola and samples on [0,1]",
           )}
-        </>
-      )}
-      <circle r="3" fill={ink} />
-    </svg>
+          height={236}
+          xrange={[0, 1]}
+          yrange={[-0.04, 1.06]}
+          xticks={[
+            [0, "0"],
+            [0.25, "¼"],
+            [0.5, "½"],
+            [0.75, "¾"],
+            [1, "1"],
+          ]}
+          yticks={[
+            [0, "0"],
+            [0.5, "½"],
+            [1, "1"],
+          ]}
+        >
+          {({ x, y, path }) => (
+            <>
+              <Trace d={path(square)} />
+              {data.map((p, i) => (
+                <g key={i} className="sampleDot">
+                  <line
+                    x1={x(p.x)}
+                    x2={x(p.x)}
+                    y1={y(0)}
+                    y2={y(p.y)}
+                    stroke={copper}
+                    strokeOpacity=".65"
+                    strokeDasharray="3 3"
+                  />
+                  <circle
+                    cx={x(p.x)}
+                    cy={y(p.y)}
+                    r={n > 10 ? 3.6 : 4.8}
+                    fill={copper}
+                    stroke="var(--paper)"
+                    strokeWidth="1.4"
+                  />
+                </g>
+              ))}
+            </>
+          )}
+        </Graph>
+        <figcaption className="sampleVector" aria-live="polite">
+          <M>{tex`\mathbf v_{${n}}=`}</M>
+          <span className="entries">
+            {data.map(({ y }, i) => (
+              <span key={i}>
+                {i === 0 ? "(" : ""}
+                {tidy(y)}
+                {i === n - 1 ? ")" : ","}
+              </span>
+            ))}
+          </span>
+        </figcaption>
+      </figure>
+      <Slider
+        label={t("采样点数", "Sample count")}
+        value={index}
+        min={0}
+        max={counts.length - 1}
+        display={String(n)}
+        set={set}
+      />
+      <Takeaway>
+        {t(
+          `这组采样值是一个 ${n} 维向量，但只看它，仍有许多曲线能穿过这些点。`,
+          `The samples form a ${n}-dimensional vector. Many different curves still pass through these points.`,
+        )}
+      </Takeaway>
+      <p>
+        {t(
+          "如果把区间里每个位置的高度都考虑进来呢？",
+          "What if we keep the height at every position?",
+        )}
+      </p>
+    </Chapter>
   );
 }
 
-function FunctionSpace() {
+function Addition() {
   const t = useT();
-  const [stage, jump] = useState(0),
-    [n, N] = useState(8),
-    [a, A] = useState(1),
-    [b, B] = useState(0.6),
-    [r, R] = useState(0.6),
-    [w, W] = useState(2),
-    [m, M] = useState(1);
-  const [focus, point] = useState(2);
-  function go(to: number) {
-    jump(to);
-    document
-      .querySelector<HTMLElement>(".pathSteps")
-      ?.scrollIntoView({ block: "start" });
-  }
-  const titles = [
-    t("采样与维度", "Sampling"),
-    t("线性运算", "Linearity"),
-    t("内积与夹角", "Geometry"),
-    t("频率投影", "Projection"),
-    t("傅里叶重构", "Reconstruction"),
-  ];
-  const samples = coordinates(n),
-    stats = geometry(r),
-    probe = projection(w),
-    approx = series(m);
-  const combination = mix(a, b),
-    h = mix(r, 1),
-    test = (x: number) => Math.sin(w * x);
-  const max = stage === 1 ? 3 : stage === 2 ? 2 : 1;
-  const label = t("原函数", "Original");
-  const steps = [
-    t(
-      "拖动采样数。只看这些数，你能判断曲线在两点之间怎样变化吗？",
-      "Change the sample count. Can these numbers tell you what happens between samples?",
-    ),
-    t(
-      "改变 a 和 b，比较箭头的相加与每个位置上函数值的相加。",
-      "Vary a and b. Compare adding arrows with adding values at each x.",
-    ),
-    t(
-      "试着把夹角调到 90°。两条曲线需要处处错开吗？",
-      "Make the angle 90°. Do the curves have to be disjoint?",
-    ),
-    t(
-      "试试频率 1、2 和 3。哪一次正负面积恰好抵消？",
-      "Try frequencies 1, 2 and 3. When do the signed areas cancel?",
-    ),
-    t(
-      "每次加入一个正弦基函数。为什么有些步数并不改变曲线？",
-      "Add one sine mode at a time. Why do some steps leave the curve unchanged?",
-    ),
-  ];
-  const controls = [
-    <Slider
-      label={t("采样点数 N", "Samples N")}
-      v={n}
-      min={2}
-      max={64}
-      set={(v) => {
-        N(v);
-        point(Math.min(focus, v - 1));
-      }}
-    />,
-    <>
+  const [a, A] = useState(1),
+    [b, B] = useState(0.5);
+  return (
+    <Chapter
+      number={2}
+      title={t(
+        "函数也遵循向量的运算规则",
+        "Functions follow the rules of vector arithmetic",
+      )}
+      question={t("函数可以相加吗？", "Can we add functions?")}
+    >
+      <p>
+        {t(
+          "把每个位置的高度当作一个分量。调节两个系数，看同一位置上两种波的高度怎样相加。",
+          "Treat each height as a component. Change the two weights and watch the heights add at each position.",
+        )}
+      </p>
+      <figure>
+        <Waves
+          extent={2}
+          lines={[
+            { label: tex`f=\sin x`, fn: Math.sin, color: ink, style: "dashed" },
+            {
+              label: tex`g=\cos x`,
+              fn: Math.cos,
+              color: copper,
+              style: "dotted",
+            },
+            { label: "h=af+bg", fn: linear(a, b), color: teal },
+          ]}
+        />
+      </figure>
       <Slider
-        label={t("三角波系数 a", "Triangle weight a")}
-        v={a}
-        min={-1.5}
-        max={1.5}
-        step={0.05}
+        label={t("正弦系数 a", "Sine weight a")}
+        min={-1.4}
+        max={1.4}
+        step={0.1}
+        value={a}
         set={A}
       />
       <Slider
         label={t("余弦系数 b", "Cosine weight b")}
-        v={b}
-        min={-1.5}
-        max={1.5}
-        step={0.05}
+        min={-1.4}
+        max={1.4}
+        step={0.1}
+        value={b}
         set={B}
       />
-    </>,
-    <Slider
-      label={t("混入 f 的系数 r", "Weight of f · r")}
-      v={r}
-      min={-1.5}
-      max={1.5}
-      step={0.05}
-      set={R}
-    />,
-    <>
-      <Slider
-        label={t("探测角频率 ω", "Probe frequency ω")}
-        v={w}
-        min={0.25}
-        max={8}
-        step={0.05}
-        set={W}
+      <Formula
+        tex={tex`h(x)=${a.toFixed(1)}\sin x${b < 0 ? "-" : "+"}${Math.abs(b).toFixed(1)}\cos x`}
       />
-      <div className="probeKeys">
-        {[1, 2, 3, 5].map((v) => (
-          <button key={v} aria-pressed={w === v} onClick={() => W(v)}>
-            ω = {v}
-          </button>
-        ))}
-      </div>
-    </>,
-    <Slider
-      label={t("正弦基函数数目 M", "Sine modes M")}
-      min={1}
-      max={15}
-      v={m}
-      set={M}
-    />,
-  ];
-  const captions = [
-    t(
-      "采样向量属于 ℝᴺ。增大 N 可以加密观测，任意有限个样本仍无法唯一确定一般连续函数。",
-      "The vector lives in ℝᴺ. More samples give finer observations, but finitely many values cannot determine an arbitrary continuous function.",
-    ),
-    t(
-      "取 u=(1,0)、v=(0,1)。三角波与余弦在 x=π/2、0 这两点的采样恰好是 u、v。",
-      "Take u=(1,0) and v=(0,1). Sampling the triangle and cosine at π/2 and 0, in that order, gives exactly u and v.",
-    ),
-    t(
-      "图中的平面由 f 和余弦张成。内积为零意味着乘积的正负积分抵消。",
-      "The plane is spanned by f and the cosine. A zero inner product means the signed contributions to the integral cancel.",
-    ),
-    t(
-      "先逐点相乘，再将面积带符号相加。投影系数还需要除以探测波范数的平方。",
-      "Multiply pointwise and add signed areas. Divide by the squared norm of the probe to get the projection coefficient.",
-    ),
-    t(
-      "三角波是奇函数，只需正弦项。灰色表示未加入的频率。误差由正交性精确计算。",
-      "This odd triangle needs only sine terms. Grey modes are still excluded. Orthogonality gives the exact error.",
-    ),
-  ];
+      <Takeaway>
+        {t(
+          "向量按分量相加，函数按位置相加，结果仍是同一空间里的函数。",
+          "Vectors add component by component. Functions add point by point, and their sum stays in the same space.",
+        )}
+      </Takeaway>
+    </Chapter>
+  );
+}
+function Geometry() {
+  const t = useT();
+  const [degrees, set] = useState(60);
+  const { g, dot, angle } = phase(degrees);
   return (
-    <section className="functions">
-      <div className="labHead between">
-        <h2>{t("从向量到函数空间", "From Vectors to Function Spaces")}</h2>
-        <button
-          className="round"
-          aria-label={t("重置当前步骤", "Reset current step")}
-          onClick={() =>
-            [
-              () => {
-                N(8);
-                point(2);
-              },
-              () => {
-                A(1);
-                B(0.6);
-              },
-              () => R(0.6),
-              () => W(2),
-              () => {
-                M(1);
-                W(2);
-              },
-            ][stage]()
-          }
-        >
-          <RotateCcw size={16} />
-        </button>
-      </div>
-      <div className="pathSteps">
-        {titles.map((name, i) => (
-          <button
-            key={i}
-            onClick={() => jump(i)}
-            aria-label={name}
-            aria-current={stage === i ? "step" : undefined}
-          >
-            <span>0{i + 1}</span>
-            <b>{name}</b>
-          </button>
-        ))}
-      </div>
-      <p className="promptLine">{steps[stage]}</p>
-      <div className="functionDesk">
-        <div className="figures">
-          <div className="plotKey">
-            <span style={{ color: stage === 4 ? sub : teal }}>
-              {[label + " f", "a f", "f", "f", label + " f"][stage]}
-            </span>
-            {stage > 0 && stage < 4 && (
-              <span style={{ color: copper }}>
-                {["", "b cos x", "h", "sin(ωx)"][stage]}
-              </span>
-            )}
-            {stage === 1 && <span>{t("和", "Sum")} s</span>}
-            {stage === 4 && (
-              <span style={{ color: teal }}>
-                {t("重构", "Sum")} S<sub>{m}</sub>
-              </span>
-            )}
-            {stage === 0 && (
-              <span style={{ color: copper }}>
-                x<sub>{focus}</sub> = {num(samples[focus].x / pi, 2)}π
-              </span>
-            )}
-          </div>
-          <Graph
-            label={titles[stage]}
-            xrange={[-pi, pi]}
-            yrange={[-max * 1.1, max * 1.1]}
-            xticks={ticks}
-            yticks={symmetric(max)}
-            height={stage === 0 ? 253 : 182}
-          >
-            {({ x, y, path }) => (
-              <>
-                <Trace
-                  d={path(stage === 1 ? (v) => a * f(v) : f)}
-                  color={stage === 4 ? sub : teal}
-                  dashed={stage === 4}
-                />
-                {stage === 0 &&
-                  samples.map((s, i) => (
-                    <g
-                      key={i}
-                      onPointerEnter={() => point(i)}
-                      onClick={() => point(i)}
-                    >
-                      <line
-                        x1={x(s.x)}
-                        x2={x(s.x)}
-                        y1={y(0)}
-                        y2={y(s.y)}
-                        stroke={i === focus ? copper : teal}
-                        opacity=".55"
-                      />
-                      <circle
-                        cx={x(s.x)}
-                        cy={y(s.y)}
-                        r={i === focus ? 5 : n > 32 ? 2 : 3.5}
-                        fill={i === focus ? copper : teal}
-                      />
-                    </g>
-                  ))}
-                {stage > 0 && stage < 4 && (
-                  <Trace
-                    d={path(
-                      stage === 1 ? (v) => b * g(v) : stage === 2 ? h : test,
-                    )}
-                    color={copper}
-                    dashed
-                  />
-                )}
-                {stage === 1 && <Trace d={path(combination)} color={ink} />}
-                {stage === 4 && <Trace d={path(approx.value)} />}
-              </>
-            )}
-          </Graph>
-          {stage === 0 && (
-            <>
-              <div className="plotKey">
-                {t("向量分量 · 点击定位", "Vector entries · select a sample")}{" "}
-                <strong>
-                  ℝ<sup>{n}</sup>
-                </strong>
-              </div>
-              <div className="samples">
-                {samples.map((s, i) => (
-                  <button
-                    key={i}
-                    onClick={() => point(i)}
-                    aria-pressed={focus === i}
-                    aria-label={"f(x" + i + ") = " + num(s.y, 2)}
-                  >
-                    {num(s.y, 2)}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-          {stage === 1 && (
-            <>
-              <div className="plotKey">
-                {t("二维向量", "2D vectors")} · s = ({num(a, 2)}, {num(b, 2)})
-              </div>
-              <Plane a={a} b={b} />
-            </>
-          )}
-          {stage === 2 && (
-            <>
-              <div className="plotKey">
-                {t("函数张成的平面", "Plane spanned by the functions")} · θ ={" "}
-                {num(stats.angle, 1)}°
-              </div>
-              <Plane a={r} b={1} geometryMode />
-            </>
-          )}
-          {stage === 3 && (
-            <>
-              <div className="plotKey">
-                {t("乘积", "Product")} · f(x) sin(ωx)
-              </div>
-              <Graph
-                label={t("正负积分面积", "Signed areas")}
-                xrange={[-pi, pi]}
-                yrange={[-1.05, 1.05]}
-                xticks={ticks}
-                yticks={symmetric(1)}
-                height={168}
-              >
-                {({ x, y, path, height }) => (
-                  <SignedArea
-                    d={path((v) => f(v) * test(v))}
-                    left={x(-pi)}
-                    right={x(pi)}
-                    zero={y(0)}
-                    height={height}
-                  />
-                )}
-              </Graph>
-            </>
-          )}
-          {stage === 4 && (
-            <>
-              <div className="plotKey">
-                {t(
-                  "有符号频谱 · 点击选择阶数",
-                  "Signed spectrum · select a cutoff",
-                )}{" "}
-                bₙ
-              </div>
-              <Graph
-                label={t("离散正弦系数", "Discrete sine coefficients")}
-                xrange={[0.4, 15.6]}
-                yrange={[-0.18, 0.88]}
-                xticks={[1, 3, 5, 7, 9, 11, 13, 15].map((i) => [i, "" + i])}
-                yticks={[
-                  [-0.1, "−0.1"],
-                  [0, "0"],
-                  [0.4, "0.4"],
-                  [0.8, "0.8"],
-                ]}
-                height={160}
-              >
-                {({ x, y }) => (
-                  <>
-                    {spectrum.map((c, i) => (
-                      <g
-                        key={i}
-                        style={{ cursor: "pointer" }}
-                        onClick={() => M(i + 1)}
-                        fill={i >= m ? sub : c < 0 ? copper : teal}
-                        opacity={i < m ? 1 : 0.45}
-                      >
-                        <rect
-                          x={x(i + 0.52)}
-                          width={x(1) - x(0.04)}
-                          y={0}
-                          height={160}
-                          fill="transparent"
-                        />
-                        <rect
-                          x={x(i + 0.82)}
-                          width={x(1) - x(0.64)}
-                          y={Math.min(y(0), y(c))}
-                          height={Math.abs(y(c) - y(0))}
-                        />
-                        <circle
-                          cx={x(i + 1)}
-                          cy={y(c)}
-                          r={i === m - 1 ? 4 : 2.4}
-                        />
-                      </g>
-                    ))}
-                  </>
-                )}
-              </Graph>
-            </>
-          )}
-        </div>
-
-        <aside>
-          <div className="operation" key={stage}>
-            {controls[stage]}
-          </div>
-          <div className="explain">
-            {stage === 0 && (
-              <>
-                <Formula tex={triangle} />
-                <Formula tex={String.raw`x_j=-\pi+\frac{2\pi j}{N}`} />
-                <p>j = 0, …, {n - 1}</p>
-                <Formula
-                  tex={String.raw`\mathbf f_N=(f(x_0),\ldots,f(x_{N-1}))`}
-                />
-                <strong>
-                  f(x<sub>{focus}</sub>) = {num(samples[focus].y)}
-                </strong>
-                <p>
-                  {n === 2
-                    ? t(
-                        "两个样本全为零，曲线却没有消失。",
-                        "Both samples vanish. The curve is still there.",
-                      )
-                    : t(
-                        "把 N 拉回 2，看哪些变化从样本中消失了。",
-                        "Try N = 2. Which variations disappear from the samples?",
-                      )}
-                </p>
-              </>
-            )}
-            {stage === 1 && (
-              <>
-                <Formula tex={"s(x)=a f(x)+b\\cos x"} />
-                <Formula tex={"a\\mathbf u+b\\mathbf v=(a,b)"} />
-                <p>
-                  s(π/2) = {num(a, 2)}　 s(0) = {num(b, 2)}
-                </p>
-              </>
-            )}
-            {stage === 2 && (
-              <>
-                <Formula tex={"h(x)=r f(x)+\\cos x"} />
-                <Formula
-                  tex={String.raw`\cos\theta=\frac{\langle f,h\rangle}{\|f\|\|h\|}`}
-                />
-                <p>
-                  ‖f‖ = {num(stats.u)}　 ‖h‖ = {num(stats.v)}
-                </p>
-                <strong>
-                  ⟨f, h⟩ = {num(stats.dot)} ·{" "}
-                  {r === 0
-                    ? t("正交", "Orthogonal")
-                    : r < 0
-                      ? t("钝角", "Obtuse")
-                      : t("锐角", "Acute")}
-                </strong>
-                <Formula
-                  tex={String.raw`\operatorname{proj}_f h=\frac{\langle h,f\rangle}{\|f\|^2}f=rf`}
-                />
-                <div className="probeKeys">
-                  <button onClick={() => R(0)}>r = 0</button>
-                </div>
-              </>
-            )}
-            {stage === 3 && (
-              <>
-                <Formula
-                  tex={String.raw`c=\frac{\langle f,p\rangle}{\langle p,p\rangle},\quad p=\sin(\omega x)`}
-                />
-                <p>
-                  {t("归一化面积", "Areas divided by π")}
-                  <br />
-                  <span style={{ color: teal, marginRight: 16 }}>
-                    +{num(probe.positive, 4)}
-                  </span>
-                  　
-                  <span style={{ color: copper }}>
-                    {num(probe.negative, 4)}
-                  </span>
-                </p>
-                <p>
-                  ⟨f, p⟩ = {num(probe.dot, 4)}
-                  <br />
-                  ‖p‖² = {num(probe.square, 4)}
-                </p>
-                <strong>c = {num(probe.coefficient, 4)}</strong>
-                <Formula tex={String.raw`\operatorname{proj}_p f=c\,p`} />
-                <p>
-                  {Number.isInteger(w)
-                    ? t(
-                        "整数频率的正弦波已归一化。",
-                        "The integer sine modes have unit norm.",
-                      )
-                    : t(
-                        "这是单个方向的投影。任意频率之间未必正交。",
-                        "This projects onto one direction. Arbitrary frequencies need not be orthogonal.",
-                      )}
-                </p>
-              </>
-            )}
-            {stage === 4 && (
-              <>
-                <Formula tex={String.raw`S_M=\sum_{n=1}^M b_n\sin(nx)`} />
-                <Formula
-                  tex={String.raw`b_n=\frac{8\sin(n\pi/2)}{\pi^2 n^2}`}
-                />
-                <p>
-                  b<sub>{m}</sub> = {num(spectrum[m - 1], 5)}
-                </p>
-                <strong>
-                  {t("相对 L² 误差", "Relative L² error")} ·{" "}
-                  {num(100 * approx.error, 3)}%
-                </strong>
-                <Formula
-                  tex={String.raw`\varepsilon_M=\frac{\|f-S_M\|}{\|f\|}`}
-                />
-                <progress
-                  max={1}
-                  value={approx.error}
-                  aria-label={t("相对误差", "Relative error")}
-                />
-                <p>
-                  {m % 2 === 0
-                    ? t(
-                        "偶次投影为零，误差保持不变。",
-                        "This even mode has zero projection. The error stays the same.",
-                      )
-                    : t(
-                        "新的非零投影解释了部分剩余误差。",
-                        "This mode accounts for part of the remaining error.",
-                      )}
-                </p>
-              </>
-            )}
-          </div>
-        </aside>
-      </div>
-      <p className="explanation">{captions[stage]}</p>
-      {stage >= 2 && stage <= 3 && (
-        <Formula
-          tex={String.raw`\langle u,v\rangle=\frac1\pi\int_{-\pi}^{\pi}u(x)v(x)\,dx`}
+    <Chapter
+      number={3}
+      title={t("函数之间也可以垂直", "Functions can be perpendicular")}
+      question={t("函数也有夹角？", "Can two functions form an angle?")}
+    >
+      <p>
+        {t(
+          "把向量点积里的“对应分量相乘再求和”换成逐点相乘再积分。把相位差调到 90°，观察内积。",
+          "In a dot product we multiply corresponding components and sum. For functions, multiply at each point and integrate. Try a phase shift of 90°.",
+        )}
+      </p>
+      <figure>
+        <Waves
+          lines={[
+            { label: tex`f=\sin x`, fn: Math.sin, color: teal },
+            {
+              label: tex`g=\sin(x+\varphi)`,
+              fn: g,
+              color: copper,
+              style: "dashed",
+            },
+          ]}
         />
-      )}
-      {stage === 4 && (
-        <div className="bridge">
-          <h3>
-            {t(
-              "从离散坐标到连续频率",
-              "From discrete coordinates to continuous frequency",
-            )}
-          </h3>
-          <p>
-            {t(
-              "把三角波周期延拓，得到上面的傅里叶级数。现在改为在区间外补零，记为 F。让探测频率连续滑动，观察正弦内积曲线如何穿过整数处的系数。",
-              "Periodically extending the triangle gives the series above. Instead, set it to zero outside this interval and call the result F. Sweep the probe continuously to see how the sine inner product passes through the coefficients at integer frequencies.",
-            )}
-          </p>
-          <Slider
-            label={t("连续角频率 ω", "Continuous frequency ω")}
-            v={w}
-            min={0.25}
-            max={8}
-            step={0.05}
-            set={W}
-          />
-          <Graph
-            label={t(
-              "连续正弦内积及整数频点",
-              "Continuous sine inner product and integer samples",
-            )}
-            height={178}
-            xrange={[0, 8]}
-            yrange={[-0.16, 1]}
-            xticks={[0, 2, 4, 6, 8].map((i) => [i, "" + i])}
-            yticks={[
-              [0, "0"],
-              [0.5, "0.5"],
-              [1, "1"],
-            ]}
-          >
-            {({ x, y, path }) => (
-              <>
-                <Trace d={path(integral)} />
-                {spectrum.slice(0, 8).map((v, i) => (
-                  <circle key={i} cx={x(i + 1)} cy={y(v)} fill={ink} r={3} />
-                ))}
-                <path stroke={copper} d={`M${x(w)} ${y(0)}V${y(probe.dot)}`} />
-                <circle cx={x(w)} cy={y(probe.dot)} fill={copper} r={5} />
-              </>
-            )}
-          </Graph>
-          <strong>−Im F̂(ω) / π = {num(probe.dot, 4)}</strong>
-          <Formula
-            tex={String.raw`\widehat F(\omega)=\int_{\mathbb R} F(x)e^{-i\omega x}\,dx`}
-          />
-          <Formula tex={String.raw`=-i\pi\langle f,\sin(\omega x)\rangle`} />
-          <p>
-            {t(
-              "这里 F 是实奇函数，所以余弦部分为零。一般信号需要同时保留幅度与相位。傅里叶变换把位置表示换成连续频率表示，实线上的复指数是广义基函数，并非平方可积的单位向量。",
-              "F is real and odd, so its cosine component vanishes. In general both magnitude and phase matter. The Fourier transform changes from position to continuous frequency coordinates. Complex exponentials on the line form a generalized basis, not unit vectors in L².",
-            )}
-          </p>
-        </div>
-      )}
-      <div className="fsNav">
-        <button disabled={stage === 0} onClick={() => go(stage - 1)}>
-          <ChevronLeft size={16} />
-          {t("上一步", "Back")}
-        </button>
-        <button className="btn primary" onClick={() => go((stage + 1) % 5)}>
-          {stage === 4 ? t("回到采样", "Back to sampling") : titles[stage + 1]}
-          <ChevronRight size={16} />
-        </button>
+      </figure>
+      <Slider
+        label={t("相位差 φ", "Phase shift φ")}
+        value={degrees}
+        min={0}
+        max={180}
+        display={degrees + "°"}
+        set={set}
+      />
+      <div className="valueLine" aria-live="polite">
+        <span>
+          {t("内积", "Inner product")} <strong>{fmt(dot, 3)}</strong>
+        </span>
+        <span>
+          {t("夹角", "Angle")} <strong>{Math.round(angle)}°</strong>
+        </span>
       </div>
-    </section>
+      <Formula
+        tex={tex`\langle f,g\rangle=\int_0^{2\pi}f(x)g(x)\,dx=\pi\cos\varphi`}
+      />
+      <div className="mathRow">
+        <M>{tex`\|f\|=\sqrt{\langle f,f\rangle}=\|g\|=\sqrt\pi`}</M>
+        <M>{tex`\cos\theta=\dfrac{\langle f,g\rangle}{\|f\|\|g\|}`}</M>
+      </div>
+      <Takeaway>
+        {degrees === 90
+          ? t(
+              "两个函数正交，内积为零，和二维平面中两个向量垂直是同一个数学概念。",
+              "The functions are orthogonal. Their inner product is zero, exactly as for perpendicular vectors in a plane.",
+            )
+          : t(
+              "在这个完整周期里，两条波的长度保持不变，内积的正负告诉你夹角是小于还是大于 90°。",
+              "Over this full cycle both lengths stay fixed. The sign of the inner product tells you which side of 90° the angle lies on.",
+            )}
+      </Takeaway>
+    </Chapter>
+  );
+}
+
+function Projection() {
+  const t = useT();
+  const [k, set] = useState(2);
+  const { probe, product, positive, negative, dot, coefficient } =
+    projection(k);
+  const match = k === 1 || k === 3;
+  const result =
+    k === 1
+      ? tex`\pi`
+      : k === 3
+        ? tex`\pi/2`
+        : Number.isInteger(k)
+          ? "0"
+          : dot.toFixed(3);
+  return (
+    <Chapter
+      number={4}
+      title={t(
+        "如何从函数中找到某个频率？",
+        "How can we find a frequency in a wave?",
+      )}
+      question={t("傅里叶分解为什么用投影？", "Why use projections?")}
+    >
+      <p>
+        {t(
+          "用正弦波探测信号，把乘积在一个周期内积分，再除以探测波长度的平方。先看 k = 2 时的正负面积，再试 1 和 3。",
+          "Integrate the product over one signal period, then divide by the squared length of the sine probe. Compare the areas at k = 2, then try 1 and 3.",
+        )}
+      </p>
+      <figure>
+        <Waves
+          height={175}
+          extent={1.2}
+          lines={[
+            { label: tex`f=\sin x+0.5\sin(3x)`, fn: signal, color: teal },
+            {
+              label: tex`g=\sin(kx)`,
+              fn: probe,
+              color: copper,
+              style: "dashed",
+            },
+          ]}
+        />
+        <div className="productHeading">
+          <M>f(x)g(x)</M>
+          <span style={{ color: teal }}>
+            {t("正面积", "Positive")} +{fmt(positive, 3)}
+          </span>
+          <span style={{ color: copper }}>
+            {t("负贡献", "Negative")} {fmt(negative, 3)}
+          </span>
+        </div>
+        <Graph
+          label={t("乘积在横轴上下的面积", "Signed areas of the product")}
+          height={164}
+          xrange={[0, period]}
+          yrange={[-1.22, 1.22]}
+          xticks={radians}
+          yticks={[
+            [-1, "−1"],
+            [0, "0"],
+            [1, "1"],
+          ]}
+        >
+          {({ x, y, height, path }) => (
+            <SignedArea
+              d={path(product)}
+              left={x(0)}
+              right={x(period)}
+              zero={y(0)}
+              height={height}
+            />
+          )}
+        </Graph>
+      </figure>
+      <Slider
+        label={t("探测频率 k", "Probe frequency k")}
+        value={k}
+        min={1}
+        max={6}
+        step={0.1}
+        set={set}
+      />
+      <div className="mathRow integral" aria-live="polite">
+        <M>{tex`\displaystyle\int_0^{2\pi}fg\,dx${Number.isInteger(k) ? "=" : tex`\approx`}${result}`}</M>
+        <M>{tex`\dfrac{\langle f,g\rangle}{\|g\|^2}${Number.isInteger(k) ? "=" : tex`\approx`}${tidy(coefficient)}`}</M>
+      </div>
+      <Takeaway>
+        {match
+          ? t(
+              `找到频率 ${k}，把积分除以探测波的长度平方，就读出了它的系数 ${tidy(coefficient)}。`,
+              `Frequency ${k} is present. Divide the integral by the squared length of the probe to recover its coefficient, ${tidy(coefficient)}.`,
+            )
+          : Number.isInteger(k)
+            ? t(
+                "正负面积恰好抵消，因为在这个区间上，不同正整数频率的正弦波两两正交。",
+                "The two areas cancel because sine waves at distinct positive integer frequencies are orthogonal on this interval.",
+              )
+            : t(
+                "非整数频率在这段区间上不一定与原来的波正交，有投影也不代表它是原信号里单独的一项。",
+                "A non-integer probe need not be orthogonal on this interval. A nonzero projection alone does not identify a separate component.",
+              )}
+      </Takeaway>
+      <p>
+        {t(
+          "同一整数频率的正弦会漏掉余弦分量。把两个方向合起来，就能读出振幅和相位。",
+          "A sine probe misses a cosine at the same integer frequency. Using both directions reveals amplitude and phase.",
+        )}
+      </p>
+      <Formula tex={tex`e^{ikx}=\cos(kx)+i\sin(kx)`} />
+      <p className="mathNote">
+        {t("用 ", "With ")}
+        <M>{"e^{-ikx}"}</M>
+        {t(
+          " 做积分时，实部是余弦积分，虚部是正弦积分的相反数。",
+          " in the integral, the real part is the cosine integral and the imaginary part is the negative sine integral.",
+        )}
+      </p>
+    </Chapter>
+  );
+}
+function Reconstruction() {
+  const t = useT();
+  const [count, set] = useState(1);
+  const terms = [tex`\sin x`, tex`0.5\sin(3x)`, tex`0.3\cos(5x)`];
+  const complete = count === 3;
+  return (
+    <Chapter
+      number={5}
+      title={t(
+        "不同频率的波叠加起来，会是什么？",
+        "What happens when we add the waves back?",
+      )}
+      question={t(
+        "能从频率坐标回到原来的曲线吗？",
+        "Can we recover the original curve?",
+      )}
+    >
+      <p>
+        {t(
+          "先画出基频，再逐项加回第三次和第五次谐波。注意两条曲线之间的阴影。",
+          "Start with the fundamental. Add the third and fifth harmonics and watch the gap between the curves.",
+        )}
+      </p>
+      <Formula tex={"f(x)=" + terms.join("+")} />
+      <figure>
+        <Waves
+          extent={1.5}
+          height={246}
+          band={!complete}
+          lines={[
+            {
+              label: t(tex`\text{原函数 } f`, tex`\text{Original }f`),
+              fn: target,
+              color: ink,
+              style: "dashed",
+            },
+            {
+              label: t(
+                tex`\text{重构 }S_{${count}}`,
+                tex`\text{Reconstruction }S_{${count}}`,
+              ),
+              fn: partial(count),
+              color: teal,
+            },
+          ]}
+        />
+      </figure>
+      <div className="rebuild">
+        <button
+          type="button"
+          className="btn primary"
+          onClick={() => set(complete ? 1 : count + 1)}
+        >
+          {complete
+            ? t("从第一项重看", "Start again")
+            : t("增加一个频率分量", "Add one frequency")}
+        </button>
+        <span>{count} / 3</span>
+      </div>
+      <div aria-live="polite" className="residual">
+        <Formula
+          tex={tex`f-S_{${count}}=${terms.slice(count).join("+") || "0"}`}
+        />
+      </div>
+      <Takeaway>
+        {complete
+          ? t(
+              "两条曲线完全重合了，同一个函数既能用各位置的高度描述，也能用三个频率分量的系数描述。",
+              "The curves coincide. The same function is described by its heights or by just three frequency coefficients.",
+            )
+          : count === 1
+            ? t(
+                "基频定下了大致起伏，阴影里的细节正是还没加回去的两个分量。",
+                "The fundamental sets the broad shape. The shaded difference contains the two missing components.",
+              )
+            : t(
+                "加回第三次谐波后，剩下的差恰好是一条更快的余弦波。",
+                "With the third harmonic restored, the remaining difference is a faster cosine.",
+              )}
+      </Takeaway>
+      <div className="lessonEnd">
+        <h3>
+          {t("同一个函数，两种坐标", "One function, two representations")}
+        </h3>
+        <p>
+          {t(
+            "常数和各正整数频率的正弦、余弦构成一组完备的正交基。这些相互垂直的方向有无穷多个，所以这个函数空间是无限维的。",
+            "Over a full period, the constant and the integer sine and cosine modes form a complete orthogonal basis. Each frequency adds independent directions. No finite-dimensional space can hold them all.",
+          )}
+        </p>
+        <Formula
+          tex={tex`f(x)=\frac{a_0}{2}+\sum_{n=1}^{\infty}\big[a_n\cos(nx)+b_n\sin(nx)\big]`}
+        />
+        <p className="mathNote">
+          {t("这里讨论周期为 ", "For period ")}
+          <M>{tex`2\pi`}</M>
+          {t(
+            " 的平方可积函数，级数按均方意义收敛。",
+            ", this series converges in mean square for square-integrable functions on one period.",
+          )}
+        </p>
+        <p>
+          {t(
+            "傅里叶级数给出离散频率的坐标。把观察周期不断拉长，允许的频率间距趋向零，便引出了连续频率的傅里叶变换。",
+            "Fourier series give discrete frequency coordinates. As the period grows, the frequency spacing tends to zero, leading to the continuous Fourier transform.",
+          )}
+        </p>
+        <Formula
+          tex={tex`\widehat f(\omega)=\int_{-\infty}^{\infty}f(x)\,e^{-i\omega x}\,dx`}
+        />
+        <p className="mathNote">
+          {t(
+            "这个积分适用于实线上绝对可积的信号。换成频率坐标，描述的仍是同一个信号。",
+            "This integral applies to absolutely integrable signals on the real line. The same signal is now described in frequency coordinates.",
+          )}
+        </p>
+      </div>
+    </Chapter>
+  );
+}
+function Tutorial() {
+  const t = useT();
+  return (
+    <article className="functions">
+      <div className="lessonTitle">
+        <div className="eyebrow">
+          {t(
+            "物理实验室　/　数学物理方法",
+            "Playground　/　Mathematical physics",
+          )}
+        </div>
+        <h1>{t("从向量到函数空间", "From Vectors to Function Spaces")}</h1>
+        <p>
+          {t(
+            "函数为什么能看成无限维空间里的向量？换一组基底，为什么就能看见频率？",
+            "How can a function be a vector in an infinite-dimensional space? Why does changing the basis reveal frequencies?",
+          )}
+        </p>
+      </div>
+      <Sampling />
+      <Addition />
+      <Geometry />
+      <Projection />
+      <Reconstruction />
+    </article>
   );
 }
 export default {
   id: "functions",
-  View: FunctionSpace,
-  lesson: (t) => ({
-    name: t("函数空间", "Function spaces"),
-    subject: t("数学物理方法", "Mathematical physics"),
-    question: t(
-      "一条曲线怎样成为向量？它在某个频率方向上有多长？",
-      "How can a curve be a vector, and how much of it lies along one frequency?",
-    ),
-    intuition: t(
-      "同一个函数，可以用位置上的取值描述，也可以用一组正交方向上的投影描述。",
-      "A function can be described by its values in position or by projections onto orthogonal directions.",
-    ),
-    model: String.raw`\frac{2}{N}\sum_j u(x_j)v(x_j)\to\langle u,v\rangle`,
-    conditions: t(
-      "这里取连续实函数，在 [−π,π] 等距采样，内积用积分除以 π。一般 L² 元素按几乎处处相等来识别，不能直接指定点值。",
-      "We sample continuous real functions uniformly on [−π,π] and divide the integral by π. General L² elements are equivalence classes up to equality almost everywhere, with no intrinsic point values.",
-    ),
-    steps: [
-      t(
-        "用间距 2π/N 加权点积，再除以 π，就得到内积的黎曼和。",
-        "Weight the dot product by 2π/N and divide by π to obtain a Riemann sum.",
-      ),
-      t(
-        "正整数频率的正弦函数两两正交且范数为 1。无限多个这样的方向说明空间无限维。",
-        "The positive integer sine modes form an infinite orthonormal set, proving infinite dimensionality.",
-      ),
-      t(
-        "三角波在半周期后反号，偶次项抵消。分段积分得奇次系数。由勾股关系，残差范数平方等于 2/3 减去已用系数的平方和。",
-        "Half-period antisymmetry removes even harmonics. Integrating by parts on each segment gives the odd coefficients. Pythagoras gives the squared residual as 2/3 minus the sum of squared retained coefficients.",
-      ),
-    ],
-    check: t(
-      "在某个方向上投影为零，函数一定是零吗？",
-      "Does one vanishing projection imply a zero function?",
-    ),
-    answer: t(
-      "不一定。三角波与二次谐波正交，但在基频方向上有非零分量。",
-      "No. The triangle is orthogonal to the second harmonic but has a nonzero fundamental.",
-    ),
-    extension: t(
-      "如果整体平移一个周期信号，它的幅度谱与相位谱会怎样变化？",
-      "How does shifting a periodic signal affect its magnitude and phase spectra?",
-    ),
-  }),
+  View: Tutorial,
+  lesson: (t) => ({ standalone: true, name: t("函数空间", "Function spaces") }),
 } satisfies Experiment;
