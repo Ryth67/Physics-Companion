@@ -1,0 +1,303 @@
+.functions {
+  --copper: #b15024;
+  font-variant-numeric: tabular-nums;
+}
+[data-theme="dark"] .functions {
+  --copper: #f39e70;
+}
+.functions .labHead h2 {
+  font-size: clamp(24px, 3vw, 40px);
+}
+.pathSteps {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+}
+.pathSteps button {
+  flex: 1;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.35;
+  border-top: 2px solid var(--line);
+  padding: 12px 0;
+  color: var(--sub);
+  min-height: 44px;
+}
+.pathSteps button b {
+  font-weight: 500;
+}
+.pathSteps button[aria-current],
+.pathSteps button:hover {
+  color: var(--teal);
+  border-color: currentColor;
+}
+.pathSteps span {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+.functionDesk {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(322px, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  overflow: hidden;
+}
+.figures {
+  padding: 20px 24px;
+  min-width: 0;
+  align-self: center;
+}
+.functionDesk aside {
+  padding: 24px clamp(20px, 2.5vw, 42px);
+  background: var(--soft);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.functions .slider {
+  margin: 0 0 12px;
+}
+.functions .slider input {
+  height: 32px;
+  margin: 0;
+}
+.functions strong {
+  font-weight: 550;
+  color: var(--teal);
+}
+.functions p {
+  font-size: 15px;
+  line-height: 1.7;
+}
+.functions .formula {
+  font-size: 17px;
+}
+.plotKey {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  margin: 6px 0 8px;
+  line-height: 1.5;
+}
+.figures svg + .plotKey {
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+  margin-top: 16px;
+}
+.plotKey span:before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  margin: 0 6px 4px 0;
+  border-top: 2px solid currentColor;
+}
+.samples,
+.probeKeys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.samples {
+  max-height: 104px;
+  overflow: auto;
+  padding: 3px;
+}
+.samples button,
+.probeKeys button {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 13px;
+  min-width: 53px;
+  min-height: 36px;
+  padding: 4px;
+  color: var(--dim);
+}
+.samples button:hover,
+.samples button[aria-pressed="true"] {
+  background: var(--copper);
+  color: var(--white);
+  border-color: var(--copper);
+}
+.probeKeys button {
+  background: var(--white);
+  padding-inline: 8px;
+}
+.probeKeys button[aria-pressed="true"] {
+  color: var(--teal);
+  border-color: currentColor;
+}
+.vecPlane {
+  height: 200px;
+  display: block;
+  width: 100%;
+}
+.functions progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  accent-color: var(--teal);
+  margin: 10px 0;
+}
+.explain,
+.explanation,
+.bridge p {
+  color: var(--dim);
+}
+.explain {
+  padding-top: 12px;
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.explain :last-child {
+  margin-bottom: 0;
+}
+.bridge {
+  margin: 38px auto;
+  max-width: 750px;
+}
+.bridge h3 {
+  font: 500 clamp(22px, 3vw, 32px) var(--serif);
+}
+.bridge strong {
+  display: block;
+  text-align: center;
+  margin: 10px 0;
+}
+.fsNav,
+.fsNav button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fsNav {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0 25px;
+}
+.fsNav button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.functions button,
+.functions input {
+  touch-action: manipulation;
+}
+@media (max-width: 940px) {
+  .functionDesk {
+    display: flex;
+    flex-direction: column;
+  }
+  .functionDesk aside {
+    display: contents;
+  }
+  .operation {
+    order: -1;
+    background: var(--soft);
+    padding: 14px 20px 4px;
+  }
+  .operation .probeKeys {
+    padding-bottom: 12px;
+  }
+  .explain {
+    padding: 16px 20px;
+    margin: 0;
+    background: var(--soft);
+  }
+  .figures {
+    width: 100%;
+    padding: 12px 10px;
+  }
+  .pathSteps button {
+    flex-direction: column;
+    align-items: start;
+    gap: 4px;
+  }
+}
+@media (max-width: 730px) {
+  .lab .tabs {
+    gap: 0 14px;
+    justify-content: flex-start;
+  }
+  .lab .tabs button {
+    min-height: 44px;
+  }
+  .pathSteps button:not([aria-current]) b {
+    display: none;
+  }
+  .pathSteps button {
+    align-items: center;
+    justify-content: center;
+    padding: 8px 0;
+  }
+  .pathSteps button[aria-current] {
+    flex: 3;
+  }
+  .pathSteps {
+    gap: 6px;
+  }
+  .pathSteps span {
+    font-size: 13px;
+  }
+  .functions .labHead {
+    gap: 12px;
+  }
+  .functions .labHead .round {
+    flex-shrink: 0;
+  }
+  .functions .formula {
+    font-size: 15px;
+  }
+  .samples button {
+    min-height: 40px;
+  }
+  .functions .slider input {
+    height: 38px;
+  }
+  .functions .slider {
+    margin-bottom: 3px;
+  }
+  .functions .plotKey {
+    font-size: 13px;
+    gap: 8px;
+  }
+}
+
+.pathSteps {
+  scroll-margin-top: 90px;
+}
+
+.functions .promptLine {
+  margin: 6px 0 18px;
+}
+.functions .explanation {
+  margin: 16px 0 10px;
+}
+.functions .explain p {
+  margin: 10px 0;
+}
+.functions .explain p:last-child {
+  margin-bottom: 0;
+}
+.functions .explain .probeKeys {
+  margin-top: 12px;
+}
+.functions .bridge p {
+  margin: 14px 0;
+}
+.functions .probeKeys button {
+  min-height: 40px;
+}
+.vecPlane {
+  height: 225px;
+}
+.functions .operation .slider input {
+  min-height: 38px;
+}

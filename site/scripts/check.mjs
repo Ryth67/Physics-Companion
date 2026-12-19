@@ -69,23 +69,121 @@ check("dist");
 console.log("Static output and release policy passed.");
 
 // Keep the Pages artifact limited to the reviewed public assets.
-import { lstatSync } from 'node:fs';
+import { lstatSync } from "node:fs";
 const permitted = [
   /^(index|about|docs|releases|playground)\.html$/,
   /^(mark|mark-dark|favicon)\.svg$|^(licenses\.txt|share\.png)$/,
   /^product\/(ask|import|reader|reason|search|settings|source)\.png$/,
   /^assets\/(main|react|math)-[\w-]+\.(css|js)$/,
-  /^assets\/(KaTeX_|inter-latin-|source-serif-4-latin-)[\w-]+\.(ttf|woff2?)$/
+  /^assets\/(KaTeX_|inter-latin-|source-serif-4-latin-)[\w-]+\.(ttf|woff2?)$/,
 ];
-for (const item of readdirSync('dist',{recursive:true})) {
- const path = 'dist/'+item;
- const info = lstatSync(path);
- assert(!info.isSymbolicLink());
- if (info.isDirectory()) continue;
- assert(permitted.some(re=>re.test(item.replaceAll('\\','/'))),item);
+for (const item of readdirSync("dist", { recursive: true })) {
+  const path = "dist/" + item;
+  const info = lstatSync(path);
+  assert(!info.isSymbolicLink());
+  if (info.isDirectory()) continue;
+  assert(
+    permitted.some((re) => re.test(item.replaceAll("\\", "/"))),
+    item,
+  );
 }
-for (const name of ['index','about','docs','releases','playground']){
- const page=read('dist/'+name+'.html')
- for(const property of ['canonical','og:url','og:image','favicon.svg']) assert(page.includes(property));
+for (const name of ["index", "about", "docs", "releases", "playground"]) {
+  const page = read("dist/" + name + ".html");
+  for (const property of ["canonical", "og:url", "og:image", "favicon.svg"])
+    assert(page.includes(property));
 }
-console.log('Pages allowlist and metadata passed');
+console.log("Pages allowlist and metadata passed");
+
+const analysis = ts.transpile(read("src/playground/fourier.ts"), {
+  module: ts.ModuleKind.ESNext,
+  target: ts.ScriptTarget.ES2022,
+});
+const F = await import(
+  "data:text/javascript;base64," + Buffer.from(analysis).toString("base64")
+);
+const { pi, f, g } = F;
+// Independent midpoint quadrature, including the 1/π normalization.
+const quad = (fn) => {
+  let total = 0;
+  const count = 32768;
+  for (let j = 0; j < count; j++)
+    total += fn(-pi + ((j + 0.5) * 2 * pi) / count);
+  return (total * 2) / count;
+};
+for (let n = 2; n <= 64; n++) {
+  const a = F.coordinates(n);
+  assert.equal(a.length, n);
+  a.forEach(({ x, y }, i) => {
+    near(x / pi, -1 + (2 * i) / n);
+    near(y, Math.sign(x) * (1 - Math.abs((2 * Math.abs(x)) / pi - 1)), 1e-7);
+  });
+}
+near(F.mix(1.25, -0.75)(pi / 2), 1.25);
+near(F.mix(1.25, -0.75)(0), -0.75);
+for (const r of [-1.5, -0.75, 0, 0.6, 1.5]) {
+  const { u, v, dot, angle } = F.geometry(r);
+  const h = (x) => r * f(x) + g(x);
+  near(
+    dot,
+    quad((x) => f(x) * h(x)),
+    1e-7,
+  );
+  near(
+    u * u,
+    quad((x) => f(x) ** 2),
+    1e-7,
+  );
+  near(
+    v * v,
+    quad((x) => h(x) ** 2),
+    1e-7,
+  );
+  near(Math.cos((pi * angle) / 180), dot / u / v);
+}
+near(F.geometry(0).angle, 90);
+near(F.integral(0), 0);
+for (let i = 5; i <= 160; i++) {
+  const w = i / 20,
+    test = (x) => Math.sin(w * x),
+    prod = (x) => test(x) * f(x);
+  const { positive, negative, dot, square, coefficient } = F.projection(w);
+  near(
+    positive,
+    quad((x) => Math.max(0, prod(x))),
+    1e-6,
+  );
+  near(
+    negative,
+    quad((x) => Math.min(0, prod(x))),
+    1e-6,
+  );
+  near(dot, positive + negative, 1e-7);
+  near(
+    square,
+    quad((x) => test(x) ** 2),
+    1e-7,
+  );
+  near(
+    quad((x) => (f(x) - coefficient * test(x)) * test(x)),
+    0,
+    1e-7,
+  );
+  near(F.integral(-w), -dot, 1e-7);
+}
+let prev = 1;
+for (let n = 1; n <= 15; n++) {
+  const { error, value } = F.series(n);
+  assert(error <= prev);
+  if (n % 2 === 0) near(error, prev);
+  else assert(error < prev);
+  near(
+    F.integral(n),
+    quad((x) => f(x) * Math.sin(n * x)),
+    1e-7,
+  );
+  near(error, Math.sqrt(quad((x) => (value(x) - f(x)) ** 2) / F.energy), 1e-6);
+  prev = error;
+}
+console.log(
+  "Function spaces passed: 63 sample grids, geometry, 156 probe frequencies, 15 Fourier sums",
+);
