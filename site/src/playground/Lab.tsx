@@ -47,6 +47,7 @@ export default function Lab() {
             {item.lesson(t).name}
           </button>
         ))}
+        <a href="./atomic-lab/index.html" style={{color:"var(--teal)", whiteSpace:"nowrap"}}>Atomic Lab ↗</a>
       </div>
       {guided ? (
         <active.View />

@@ -1,0 +1,20 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="assets/style.css"><title>Atomic Lab · Physics Companion</title><header><a href="../index.html"><img src="assets/mark.svg" width="34">Physics Companion</a><a href="../playground.html">Playground</a><a href="index.html">Atomic Lab</a></header><main><nav><a href="index.html">返回项目</a><a href="assets/report.pdf" download>下载 PDF</a></nav>
+<article><small>Atomic Lab　 /　 原子物理仿真实验　 01</small><h1>卢瑟福散射与背散射能谱分析</h1>
+<h2>一、实验目的</h2><p>从 α 粒子的偏折判断正电荷的空间分布。把单次碰撞推广到角分布，利用出射粒子的能量研究靶核质量与薄膜深度。</p>
+<h2>二、装置与模型</h2><p>虚拟离子源经屏蔽和准直后照射薄靶。改变探测器与入射方向的夹角，记录散射方向。在背散射模式下，能量探测器按 5 keV 分道。装置和核团按教学比例绘制。</p>
+<p>取静止靶质量 M，入射粒子质量 m、动能 E₀。两体相对运动的约化质量 μ = mM/(m+M)，质心动能 E = E₀M/(m+M)。令 κ = Z₁Z₂e²/(4πε₀)，势能 U = κ/r。</p>
+<h2>三、从轨迹到截面</h2><p>设远处相对速率 v，碰撞参数 b，角动量 L = μvb。最近接处径向速度为零，切向动能为 L²/(2μr²)。将其代入能量守恒式并取正根，令 a = κ/(2E)，得到</p>
+<figure>E = Eb²/r² + κ/r<br>r<sub>min</sub> = a + √(a² + b²)</figure>
+<p>排斥库仑双曲线的偏心率为 √(1+b²/a²)，由渐近线夹角得 b = a cot(θ/2)，θ 为质心系偏角。入射圆环面积 2πb|db| 映射到球带立体角 2π sinθ |dθ|。代入 |db/dθ| = (a/2)csc²(θ/2) 得</p>
+<figure>dσ/dΩ = (b/sinθ)|db/dθ| = (κ/4E)² csc⁴(θ/2)</figure>
+<p>实验室角由 atan2(sinθ, cosθ + m/M) 给出。有限角箱应将两端反算为 b，以圆环面积除以对应球带立体角，避免把原始计数直接当作截面。</p></article>
+<article><small>Atomic Lab　 /　 原子物理仿真实验　 02</small><h2>四、实验流程</h2><ol>
+<li>选取 2 MeV 的 ⁴He 和 Au，开启反冲。分别设 b 为 0 和 60 fm，比较解析轨迹与 Verlet 积分。</li>
+<li>固定材料与能量，在金箔模式选择面积采样 b = B√U，U 在 [0,1) 均匀分布。对照弥散正电球与核式模型，切换圆环映射观察截面。</li>
+<li>固定实验室角 φ = 170°，比较五种元素的表面散射能量。再在 80 nm Au/Si 样品中依次选择 0、40、79 nm 深度。</li></ol>
+<h2>五、运动学与计算结果</h2><p>由动量守恒消去反冲动量，设出射与入射速率之比为 x，能量守恒给出 (M+m)x² − 2m cosφ x + m − M = 0。对本组重靶取正根，能量比为</p>
+<figure>K = [(√(M² − m² sin²φ) + m cosφ)/(M + m)]²</figure>
+<table><tr><th>靶元素</th><th>Si</th><th>Ti</th><th>Cu</th><th>Ag</th><th>Au</th></tr><tr><td>KE₀ / keV</td><td>1131.45</td><td>1433.94</td><td>1557.03</td><td>1725.96</td><td>1844.98</td></tr></table>
+<p>Au 正碰最近接为 116.069 fm。b = 60 fm 时，质心偏角 88.092°，实验室偏角 86.929°。最近接解析值 141.508964 fm，积分值 141.508971 fm。该算例差约 0.000007 fm。</p>
+<h2>六、结果分析与局限</h2><p>集中电荷使近核轨道产生强偏折。相同探测角下，重核反冲带走较少能量。膜内粒子沿入射和出射路径均损失能量，E探测 = K(E₀ − ΔE入) − ΔE出。三处 Au 信号约为 1845.0、1797.9、1752.5 keV。深处信号移向低能端，仪器分辨率同时影响边缘宽度。</p>
+<p>以上为 v0.2.0 仿真结果。单散射近似忽略多重散射，阻止本领采用未标定教学函数，膜厚反演仅用于教学。</p><small>参考　杨福家《原子物理学》第一章 §2–5、图 3.4 与附录Ⅰ。计算依据见 core.ts 和 tests/physics.ts。</small></article></main>

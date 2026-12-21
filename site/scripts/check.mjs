@@ -55,7 +55,8 @@ function check(dir) {
       check(file);
       continue;
     }
-    assert.doesNotMatch(name, /\.env|\.pdf$|\.zip$|\.map$|\.db$/i);
+    if (!/^dist\/atomic-lab\/assets\/(report\.pdf|source\.zip)$/.test(file))
+      assert.doesNotMatch(name, /\.env|\.pdf$|\.zip$|\.map$|\.db$/i);
     if (!/\.(html|js|txt|css)$/.test(file)) continue;
     const text = read(file);
     assert.doesNotMatch(
@@ -71,6 +72,8 @@ console.log("Static output and release policy passed.");
 // Keep the Pages artifact limited to the reviewed public assets.
 import { lstatSync } from "node:fs";
 const permitted = [
+  /^atomic-lab\/(index|experiment|report|source)\.html$/,
+  /^atomic-lab\/assets\/(demo\.webm|mark\.svg|single\.png|licenses\.txt|report\.pdf|source\.zip|style\.css)$/,
   /^(index|about|docs|releases|playground)\.html$/,
   /^(mark|mark-dark|favicon)\.svg$|^(licenses\.txt|share\.png)$/,
   /^product\/(ask|import|reader|reason|search|settings|source)\.png$/,
