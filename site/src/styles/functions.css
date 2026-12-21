@@ -1,0 +1,274 @@
+.lab.reading {
+  padding-top: 18px;
+}
+.lab.reading .tabs {
+  justify-content: center;
+}
+.functions {
+  --copper: #ac5022;
+  max-width: 800px;
+  margin: auto;
+  line-height: 1.8;
+  font-variant-numeric: tabular-nums;
+}
+[data-theme="dark"] .functions {
+  --copper: #f2a16e;
+}
+.functions .lessonTitle {
+  padding: 56px 0 40px;
+}
+.lessonTitle h1 {
+  font-size: clamp(36px, 4.4vw, 62px);
+  margin: 18px 0;
+}
+.functions p {
+  margin: 12px 0 0;
+  color: var(--dim);
+  text-wrap: pretty;
+}
+.lessonTitle p {
+  font-size: clamp(16px, 1.5vw, 19px);
+}
+.chapter {
+  padding: 50px 0 62px;
+  border-top: 1px solid var(--line);
+}
+.chapterQuestion {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--teal);
+  font-size: 15px;
+}
+.chapterQuestion span {
+  font:
+    500 13px Inter,
+    sans-serif;
+  letter-spacing: 0.08em;
+}
+.chapterQuestion span:after {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 30px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.65;
+  margin-left: 14px;
+}
+.chapter h2 {
+  font-size: clamp(26px, 3vw, 38px);
+  margin: 10px 0 16px;
+  line-height: 1.3;
+}
+.chapter figure {
+  margin: 26px 0 16px;
+}
+.chapter svg {
+  overflow: visible;
+}
+.curveKeys,
+.productHeading,
+.valueLine,
+.mathRow,
+.sampleVector,
+.rebuild {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 26px;
+}
+.curveKeys,
+.productHeading {
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+.curveKeys span:where(.dashed, .dotted),
+.curveKeys > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.curveKeys > span:before {
+  display: inline-block;
+  width: 22px;
+  border-top: 2px solid currentColor;
+  content: "";
+}
+.curveKeys .dashed:before {
+  border-top-style: dashed;
+}
+.curveKeys .dotted:before {
+  border-top: 3px dotted;
+}
+.productHeading {
+  margin-top: 22px;
+  font-size: 14px;
+}
+.sampleVector {
+  gap: 6px;
+  color: var(--copper);
+  margin: 16px auto;
+  line-height: 1.6;
+}
+.entries {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 0.45em;
+  font: 18px/1.6 var(--serif);
+}
+.chapter .lessonControl {
+  display: block;
+  max-width: 540px;
+  margin: 14px auto;
+  cursor: pointer;
+}
+.lessonControl span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15px;
+}
+.lessonControl output,
+.valueLine strong {
+  font-weight: 550;
+  color: var(--teal);
+  margin-left: 0.4em;
+}
+.lessonControl input {
+  display: block;
+  accent-color: var(--teal);
+  width: 100%;
+  cursor: pointer;
+  height: 38px;
+  margin: 0;
+  touch-action: pan-y;
+}
+.functions .takeaway {
+  margin: 22px 0 0;
+  color: var(--ink);
+  border-left: 2px solid var(--teal);
+  padding-left: 17px;
+}
+.functions .formula {
+  margin: 15px auto;
+  font-size: 18px;
+  max-width: 100%;
+}
+.mathRow {
+  font-size: 16px;
+  gap: 22px 34px;
+}
+.mathRow.integral {
+  font-size: 18px;
+  color: var(--teal);
+  margin: 24px auto;
+}
+.valueLine {
+  font-size: 17px;
+}
+.rebuild {
+  margin: 22px 0 0;
+  gap: 14px;
+  color: var(--sub);
+  font-size: 14px;
+}
+.functions .mathNote {
+  font-size: 14px;
+  color: var(--sub);
+}
+.lessonEnd {
+  margin-top: 44px;
+}
+.lessonEnd h3 {
+  font: 500 clamp(22px, 2.5vw, 30px)/1.35 var(--serif);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sampleDot {
+    animation: appearPoint 140ms ease-out;
+  }
+  @keyframes appearPoint {
+    from {
+      opacity: 0.25;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  .chapter .btn {
+    transition: background-color 0.15s ease;
+  }
+}
+@media (max-width: 730px) {
+  .lab .tabs {
+    gap: 0 14px;
+    justify-content: flex-start;
+  }
+  .lab .tabs button {
+    min-height: 44px;
+  }
+  .lab.reading {
+    padding-top: 8px;
+  }
+  .functions .lessonTitle {
+    padding: 32px 0 24px;
+  }
+  .chapter {
+    padding: 32px 0 40px;
+  }
+  .chapter p,
+  .lessonTitle p {
+    font-size: 15px;
+    line-height: 1.75;
+  }
+  .chapter figure {
+    margin-top: 19px;
+  }
+  .chapter h2 {
+    font-size: 25px;
+  }
+  .chapterQuestion {
+    font-size: 14px;
+  }
+  .curveKeys,
+  .productHeading {
+    font-size: 13px;
+    gap: 8px 12px;
+  }
+  .curveKeys > span:before {
+    width: 14px;
+  }
+  .functions .formula {
+    font-size: 15px;
+  }
+  .functions .lessonControl input {
+    height: 44px;
+  }
+  .valueLine,
+  .mathRow,
+  .mathRow.integral {
+    font-size: 15px;
+    gap: 18px;
+  }
+  .entries {
+    font-size: 16px;
+  }
+  .functions .takeaway {
+    padding-left: 12px;
+  }
+  .functions .lessonEnd .formula {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 359px) {
+  .functions .formula,
+  .functions .lessonEnd .formula {
+    font-size: 12.5px;
+  }
+  .functions .chapter h2 {
+    font-size: 23px;
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "atomic-lab",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc && vite build --base ./",
+    "test": "tsx tests/physics.ts"
+  },
+  "dependencies": {
+    "@types/katex": "^0.16.8",
+    "@types/three": "^0.180.0",
+    "katex": "^0.16.22",
+    "playwright-core": "1.56",
+    "three": "^0.180.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6"
+  }
+}

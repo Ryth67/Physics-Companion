@@ -1,3 +1,27 @@
+# 官网 v0.1.3 发布验收
+
+2026-12-20 · [五章教程](https://ryth67.github.io/Physics-Companion/playground.html?experiment=functions) · [构建与部署](https://github.com/Ryth67/Physics-Companion/actions/runs/50519568910)
+
+- 对照 48 项官网文件清单，验证哈希、敏感信息模式与构建白名单。向 codex/site 快进提交十项变更。Actions 的 build、deploy 均成功。线上独立入口返回 200，加载 main-ChtWrtSk.js。
+- 构建及数学回归通过。覆盖 5 种采样向量、841 组正弦余弦系数、181 个角度、51 个整数及非整数探测频率、3 种重构状态。以 32,768 个中点的独立数值积分比对正负面积、残差正交、重构误差。k 为 1、2、3 时，投影系数依次为 1、0、0.5。三项重构后曲线完全重合。另有原三项实验回归。
+- 本地 Edge 检查了 1440、768 和 390 像素下的五章图像、滑块与按钮，另检验 320 像素双语页面与公式宽度。首次发现两处长公式在 320 像素需要横向滚动，调整后已通过。
+- 正式站 Edge 159 通过 1440、768、390 三档视口全流程检查及 320 像素双语宽度检查。收集 27 个链接，站内响应正常。390 像素触控模拟逐个点按五个滑块及重构、重置、语言切换，操作生效，跨语言保持数值与进度。
+- [正式站桌面](qa/live-lesson-1440.png) · [手机首页](qa/live-lesson-390.png) · [正交](qa/live-lesson-3-390.png) · [投影](qa/live-lesson-4-1440.png) · [重构](qa/live-lesson-5-390.png)
+- 暂未用真实手机或其他浏览器验证，尚未进行学生理解效果研究。
+
+---
+
+# 官网 v0.1.2 发布验收
+
+2026-12-20 · [从向量到函数空间](https://ryth67.github.io/Physics-Companion/playground.html?experiment=functions) · [发布记录](https://github.com/Ryth67/Physics-Companion/actions/runs/50517194935)
+
+- 仅向 codex/site 提交 9 项变动。校验了 48 项官网清单及构建产物。Actions 构建、数学与静态检查、上传和部署成功。线上入口返回 200 并加载 main-B1pA6a-3.js。
+- 以独立的 32,768 个中点积分样本核对内积、归一化正负面积、投影残差的正交性及相对 L² 误差。63 个采样网格、5 组几何系数、156 个探测频率、15 个重构阶数全部通过，正负面积与重构误差容差 10⁻⁶。对偶次谐波验证误差不变。
+- 本地 Edge 1440、768、390 像素及 28 个链接检查通过。检查手机截图时发现两处 JSX 字符串反斜杠误渲染，改成表达式传参并补充 KaTeX 向量字形及异常换行断言。
+- 数学边界为实奇三角波，周期延拓的傅里叶级数与区间外补零的连续变换独立说明。图形采用 SVG 采样，读数由解析模型计算。实际触屏设备和其他浏览器仍待验证。
+
+---
+
 # 官网 v0.1.1 发布验收
 
 2026-12-19 · [正式站](https://ryth67.github.io/Physics-Companion/) · [工作流](https://github.com/Ryth67/Physics-Companion/actions/runs/50355187650) · [发布提交](https://github.com/Ryth67/Physics-Companion/commit/80d0b700dcccd38dbcdf490c4026cc8d0942ee2f)

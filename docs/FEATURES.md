@@ -1,5 +1,15 @@
 # 当前功能状态
 
+Atomic Lab 本地版提供「散射与能谱推导」，分 18 步说明实验目的和公式依据。
+
+## 官网 0.1.3
+
+[函数空间](https://ryth67.github.io/Physics-Companion/playground.html?experiment=functions) 改成连续五章。平方函数采样、正弦余弦线性组合、移相正交、双频探测、三项重构。去掉原实验的步进式切换、频谱选择和独立自测。其他实验不变。
+
+## 官网 0.1.2 · 历史版本
+
+[从向量到函数空间](https://ryth67.github.io/Physics-Companion/playground.html?experiment=functions) 覆盖采样、线性组合、几何、投影及重构。通过补零三角波的连续变换连接离散正弦级数。支持双语、明暗主题、步间回看与当前步骤重置。
+
 ## 官网 0.1.1 · 已部署
 
 三项实验新增独立地址、双语疑惑、推导与自测。关于页正文保持原样。应用品牌调整仅在本地候选包，尚未发布。

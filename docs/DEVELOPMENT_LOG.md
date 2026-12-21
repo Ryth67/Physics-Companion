@@ -1,5 +1,15 @@
 # 开发日志
 
+## 2026-12-21 · Atomic Lab 散射与能谱推导
+
+atomic-lab/src/stops.ts 与 main.ts 将 18 段拆为实验目的、起式、推导依据和结果，保留原有计时和参数。更新 Atomic-Lab.html。物理测试、模拟播放、类型检查与构建通过。尚未实测窄屏，下一步核对长标题和公式换行。
+
+## 2026-12-20 · 官网 0.1.3 从向量到函数空间
+
+- 将此前 v0.1.2 分步实验改为单栏连续五章。site/src/playground 下的 functions.tsx、fourier.ts、Graph.tsx、Lab.tsx、catalog.ts 和 site/src/styles 调整教学结构与交互。保留独立访问地址、原三实验和 About。应用和个人数据无改动。
+- 同步 site 的版本文件、scripts/check.mjs、scripts/browser.mjs、PLAYGROUND、README、ACCEPTANCE 及项目架构、设计、功能、数据模型、待办。0.1.2 的提交 3394a33 与此次 b2e823e 都仅在 codex/site，主分支没有推送。
+- [线上验收](../site/ACCEPTANCE.md) 通过。五章按解析公式计算，单独数值积分核验。Edge 通过三档完整视口、320 像素宽度复测和 390 像素触控模拟。线上 27 个链接检查完成，静态 ZIP 已校验。未做真实设备和学生理解度测试，后续请首次接触函数空间的学生复述投影与抵消的关系。
+
 ## 2026-12-19 · 官网 v0.1.1 正式上线，应用品牌 RC 本地重建
 
 - .github/workflows/website.yml、site 的入口、public、src/playground、检查脚本和 README 已更新。官网发布分支 codex/site 由无父提交 80d0b70 建立。原仓库主分支和公开历史未修改，旧示例及历史身份信息的公开风险仍在。只发布 site/dist。首次环境拒绝部署后为该分支增加规则，重跑成功。[线上验收](../site/ACCEPTANCE.md)。

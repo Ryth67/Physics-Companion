@@ -184,6 +184,137 @@ try {
     await p.evaluate(() => scrollTo(0, 0));
     await snap("contour", true);
     await click(".tabs button", 0);
+    await click(".tabs button", 3);
+    assert(p.url().includes("experiment=functions"));
+    const slider = async (value, i = 0) => {
+      await loc(".functions input")
+        .nth(i)
+        .evaluate((el, n) => {
+          Object.getOwnPropertyDescriptor(
+            HTMLInputElement.prototype,
+            "value",
+          ).set.call(el, String(n));
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        }, value);
+    };
+
+    const chapters = loc(".functions .chapter");
+    assert.equal(await chapters.count(), 5);
+    assert.equal(await loc(".functions input").count(), 5);
+    assert.equal(await loc(".functions button").count(), 1);
+    const checkLayout = async () => {
+      await p.evaluate(() => document.fonts.ready);
+      await p.waitForTimeout(200);
+      assert.equal(await loc(".functions .katex-error").count(), 0);
+      assert(
+        await p.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      assert.deepEqual(
+        await loc(".functions .formula").evaluateAll((es) =>
+          es
+            .filter((e) => e.scrollWidth > e.clientWidth + 2)
+            .map((e) => e.textContent),
+        ),
+        [],
+      );
+      assert.equal(
+        await loc(".functions svg").evaluateAll((nodes) =>
+          nodes.some((n) => /NaN|Infinity/.test(n.innerHTML)),
+        ),
+        false,
+      );
+    };
+    await checkLayout();
+    const shot = async (i) => {
+      const chapter = chapters.nth(i);
+      await chapter.evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await p.waitForTimeout(120);
+      await chapter.screenshot({
+        path:
+          "qa/" +
+          (online ? "live-" : "") +
+          "lesson-" +
+          (i + 1) +
+          "-" +
+          width +
+          ".png",
+      });
+    };
+    const trace = (ch, i = 0) =>
+      chapters
+        .nth(ch)
+        .locator('svg path[stroke-linejoin="round"]')
+        .nth(i)
+        .getAttribute("d");
+    const parabola = await trace(0);
+    await shot(0);
+    for (const [i, n] of [2, 3, 5, 10, 20].entries()) {
+      await slider(i);
+      assert.equal(await loc(".entries span").count(), n);
+      assert.equal(await loc(".sampleDot").count(), n);
+      assert.equal(await trace(0), parabola);
+    }
+    const curves = await Promise.all([0, 1, 2].map((i) => trace(1, i)));
+    await slider(-1, 1);
+    assert.notEqual(await trace(1, 2), curves[2]);
+    await slider(1, 2);
+    assert.equal(await trace(1, 0), curves[0]);
+    assert.equal(await trace(1, 1), curves[1]);
+    await shot(1);
+    await slider(89, 3);
+    await loc(".functions input").nth(3).press("ArrowRight");
+    assert.match(await loc(".valueLine").innerText(), /0.000/);
+    assert.match(await chapters.nth(2).innerText(), /90°/);
+    assert.match(
+      await chapters.nth(2).locator(".takeaway").innerText(),
+      /正交|orthogonal/,
+    );
+    await shot(2);
+    const product = await trace(3, 2);
+    const integral = () => loc(".integral annotation").first().textContent();
+    assert.match(await integral(), /=0$/);
+    await shot(3);
+    for (const [k, result] of [
+      [1, /=\\pi$/],
+      [3, /=\\pi\/2$/],
+      [2.4, /approx/],
+    ]) {
+      await slider(k, 4);
+      assert.match(await integral(), result);
+      assert.notEqual(await trace(3, 2), product);
+    }
+    const original = await trace(4),
+      initial = await trace(4, 1);
+    assert.notEqual(initial, original);
+    await click(".rebuild button");
+    assert.notEqual(await trace(4, 1), initial);
+    assert.notEqual(await trace(4, 1), original);
+    await shot(4);
+    await click(".rebuild button");
+    assert.equal(await trace(4, 1), original);
+    assert.match(await loc(".residual annotation").textContent(), /=0$/);
+    await click(".rebuild button");
+    assert.equal(await trace(4, 1), initial);
+    await click(".language");
+    await click(".utilities .icon");
+    await checkLayout();
+    await p.evaluate(() => scrollTo(0, 0));
+    await snap("lesson-dark");
+    if (width === 390) {
+      await p.setViewportSize({ width: 320, height: 720 });
+      await checkLayout();
+      await click(".language");
+      await checkLayout();
+      await click(".language");
+      await p.setViewportSize({ width, height });
+    }
+    await click(".language");
+    await click(".utilities .icon");
+    await go("playground.html?experiment=functions");
+    assert.equal(await loc(".chapter").count(), 5);
+    await snap("lesson");
     for (const id of ["spring", "slits", "residue"]) {
       await go("playground.html?experiment=" + id);
       assert.equal(

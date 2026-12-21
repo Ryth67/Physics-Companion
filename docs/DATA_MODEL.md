@@ -1,6 +1,6 @@
 # 数据模型与兼容性
 
-实验定位通过 URL 参数 experiment=spring、slits 或 residue。未知值回到首项，切换支持浏览器历史。实验不保存到学习资料库。应用新增本机外观键 pc-appearance，取值 light 或 dark，缺省沿用浅色。未持久化模型选项或授权，无需迁移。
+实验定位通过 URL 参数 experiment=spring、slits、residue 或 functions。未知值回到首项，切换支持浏览器历史。实验不保存到学习资料库。应用新增本机外观键 pc-appearance，取值 light 或 dark，缺省沿用浅色。未持久化模型选项或授权，无需迁移。
 
 ## 官网独立数据
 

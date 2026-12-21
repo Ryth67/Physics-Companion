@@ -1,5 +1,11 @@
 # 架构与模块关系
 
+## 函数空间实验
+
+v0.1.3 由 catalog.ts 的 standalone 标记启用自有正文。Lab.tsx 继续负责地址与实验切换，各章独立持有临时状态。其他三个实验继续使用原有模板。
+
+[functions.tsx](../site/src/playground/functions.tsx) 组织五个纵向章节，调用 [fourier.ts](../site/src/playground/fourier.ts) 的解析模型。SVG [Graph.tsx](../site/src/playground/Graph.tsx) 用 ResizeObserver 调整视口。绘图用离散折线，计算不用显示像素估算。无后端、存储或 API 变化。
+
 ## 官网 0.1.1
 
 [实验目录](../site/src/playground/catalog.ts) 以 Experiment 注册独立 View 和双语 lesson。Lab 负责路由和统一讲解。GitHub Pages 从独立 codex/site 分支构建，仅部署 site/dist。参见 [回退流程](../site/README.md)。

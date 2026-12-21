@@ -42,3 +42,7 @@ site/public/product/reason.png
 site/public/product/search.png
 site/public/product/settings.png
 site/public/product/source.png
+site/src/playground/Graph.tsx
+site/src/playground/fourier.ts
+site/src/playground/functions.tsx
+site/src/styles/functions.css
