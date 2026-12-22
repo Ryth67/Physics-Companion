@@ -58,3 +58,6 @@ site/public/atomic-lab/experiment.html
 site/public/atomic-lab/index.html
 site/public/atomic-lab/report.html
 site/public/atomic-lab/source.html
+site/public/atomic-lab/assets/Atomic-Lab-0.3.0.zip
+site/public/atomic-lab/assets/Atomic-Lab-Full-Lesson.webm
+site/public/atomic-lab/assets/Physics-Companion-Tour.webm

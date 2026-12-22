@@ -21,4 +21,4 @@ Review new assets and their redistribution rights before pushing to codex/site. 
 
 ## Atomic Lab
 
-The project lives at ./atomic-lab/index.html relative to playground.html. Vite copies the complete folder from public. Keep the demo, PDF and ZIP together. Run node scripts/atomic.mjs with Edge after building to verify local production assets. In the combined checkout, refresh the source archive with python atomic-lab/package-site.py from the root. To print a changed report, run node atomic-lab/tests/print-report.mjs from the root.
+The project lives at ./atomic-lab/index.html relative to playground.html. Vite copies the complete folder from public. Keep the three videos, PDF and both ZIP files together. After building, run node scripts/atomic.mjs with Edge. In the combined workspace, regenerate the report with node tests/report.mjs and assemble the complete project with python package-local.py from atomic-lab. Sync delivery/Playground/atomic-lab into site/public/atomic-lab before building Pages.
