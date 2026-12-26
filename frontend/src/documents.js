@@ -143,15 +143,15 @@ export function correctedPage(page,value){
   text,raw:text,chars:text.replace(/\s/g,'').length,status:'text',quality:'已人工校对',corrected:true}
 }
 
-export async function recognizePage(doc,index,signal){
+export async function recognizePage(doc,index,signal,asImage=false){
  if(location.protocol==='file:')throw Error('自动识别请用 start-ai.cmd 启动本地服务，也可直接手工录入。')
  const source=await pdf(doc)
  try{
-  return await recognizeImage(source,index,signal)
+  return await recognizeImage(source,index,signal,2400,false,asImage)
  }finally{await source.destroy()}
 }
 
-export async function recognizeImage(source,index,signal,size=2400,details=false){
+export async function recognizeImage(source,index,signal,size=2400,details=false,asImage=false){
   signal.throwIfAborted()
   const page=await source.getPage(index+1)
   const base=page.getViewport({scale:1})
@@ -165,10 +165,14 @@ export async function recognizeImage(source,index,signal,size=2400,details=false
   try{await task.promise}
   finally{signal.removeEventListener('abort',abort);page.cleanup()}
   signal.throwIfAborted()
-  return recognizeCanvas(canvas,signal,details)
+  return asImage?jpeg(canvas):recognizeCanvas(canvas,signal,details)
 }
 
-export async function recognizeAttachment(file){
+function jpeg(canvas){
+ return new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.9))
+}
+
+export async function recognizeAttachment(file,asImage=false){
  if(location.protocol==='file:')throw Error('图片文字识别需要通过 start-ai.cmd 启动本地服务')
  if(file.size>20*1024*1024)throw Error('图片超过 20 MiB')
  const bitmap=await createImageBitmap(file)
@@ -179,6 +183,7 @@ export async function recognizeAttachment(file){
   const ctx=canvas.getContext('2d')
   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height)
   ctx.drawImage(bitmap,0,0,canvas.width,canvas.height)
+  if(asImage)return await jpeg(canvas)
   return await recognizeCanvas(canvas,AbortSignal.timeout(30000))
  }finally{bitmap.close()}
 }

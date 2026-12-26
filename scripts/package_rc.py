@@ -16,7 +16,7 @@ files = ["launcher.py", "start-ai.cmd", "install-ocr.cmd", ".env.example",
          "docs/INSTALLATION.md", "docs/KNOWN_ISSUES.md", "docs/USER_GUIDE.md",
          "frontend/dist/index.html", "frontend/src/modelIds.json"]
 files += ["backend/" + name for name in (
-    "app.py", "providers.py", "verification.py", "math_worker.py", "ocr.py",
+    "app.py", "physics.py", "providers.py", "verification.py", "math_worker.py", "ocr.py",
     "construction.py", "citation_repair.py", "windows-core.lock", "windows-ocr.lock")]
 assets = root / "frontend/dist/assets"
 for path in sorted(assets.iterdir()):
@@ -26,7 +26,7 @@ for path in sorted(assets.iterdir()):
 
 template = (root / ".env.example").read_text(encoding="utf-8").strip().splitlines()
 if template != ["AI_PROVIDER=deepseek", "DEEPSEEK_API_KEY=", "DEEPSEEK_MODEL=deepseek-flash",
-                "DEEPSEEK_BASE_URL=https://api.deepseek.com"]:
+                "DEEPSEEK_BASE_URL=https://api.deepseek.com", "VISION_BASE_URL=", "VISION_MODEL=", "VISION_API_KEY="]:
     raise ValueError("Only the empty official template can be bundled")
 
 demo = base64.b64encode((root / "frontend/src/spring-demo.pdf").read_bytes())

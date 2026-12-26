@@ -1,3 +1,4 @@
+import {neighborhood,localQuestions} from './focus'
 import {courses} from './data'
 import {chunksFor,documentVersion} from './chunks'
 import {chapterAt} from './classification'
@@ -60,7 +61,7 @@ export function lectureAt(docs,loc){
   /本节小结/.test(text)?'review':/例题|例\s*\d|习题|exercise|example\s*\d/i.test(text)?'exercise':
   /推导|证明|代入|由此|可得|derive|proof/i.test(text)?'derive':
   page===0||heading?.page===page+1?'new':end?'end':next?'review':'reading'
- return {scope,pageKey:JSON.stringify([doc.id,loc.revision,page,chapter,section]),chapter,section,topic,domain:domain==='其他'?undefined:domain,formula,stage,
+ return {scope,focusText:selection?neighborhood(raw,selection):null,doubtful,pageKey:JSON.stringify([doc.id,loc.revision,page,chapter,section]),chapter,section,topic,domain:domain==='其他'?undefined:domain,formula,stage,
   target,course:doc.course,courseChapter:doc.chapter}
 }
 
@@ -98,7 +99,10 @@ export function promptChoices({lecture,history,course,chapter,latest,live}){
   if(!lecture)return []
   pool.push('查找'+subject+'的讲义原文','查看'+unit+'的相关公式')
  }else{
-  if(lecture?.stage==='selection')pool.push(check,intuition)
+  if(lecture?.stage==='selection'){
+   if(lecture.doubtful)pool.push('这段转录中哪些符号或上下标需要对照原页核实？')
+   else pool.push(...localQuestions(lecture.focusText).slice(0,2))
+  }
   const difficulty=group?.gap?group:nearby
   if(difficulty?.gap)pool.push('针对'+(difficulty.repeated?'反复出现的':'')+'「'+short(difficulty.gap)+'」出一道纠错题')
   if(!latest&&(recent||nearby?.last)?.question)pool.push('帮我复习这道未完成的问题「'+short((recent||nearby.last).question,34)+'」')

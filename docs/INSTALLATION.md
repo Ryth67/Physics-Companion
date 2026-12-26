@@ -1,4 +1,4 @@
-# 安装 Physics Companion 0.9.3-beta.1
+# 安装 Physics Companion 0.10.0
 
 当前是内部验收版。请从可信的交付目录取得文件和 SHA256SUMS.txt。在 PowerShell 中用 Get-FileHash 文件名 -Algorithm SHA256 比对。校验值用于发现文件变化，不能证明陌生来源可信。
 
@@ -8,10 +8,14 @@
 
 ## Windows 本地版
 
-1. 在 Windows x64 安装 [Python 官方版](https://www.python.org/downloads/windows/) 的标准 CPython 3.14 x64，带 pip 和启动器或加入 PATH。不要选 ARM、32 位或自由线程构建。候选包用 3.14.10 验证。无需 Node、Git 或管理员权限。
+1. 在 Windows x64 安装 [Python 官方版](https://www.python.org/downloads/windows/) 的标准 CPython 3.14 x64，带 pip 和启动器或加入 PATH。不要选 ARM、32 位或自由线程构建。旧版候选包用 3.14.10 验证。无需 Node、Git 或管理员权限。
 2. 完整解压 Windows ZIP 到自己的可写文件夹。不要直接在压缩包中双击。首次联网运行 start-ai.cmd，等待创建 .venv 并从 Python 包索引下载有哈希校验的依赖。不要中途移动目录。
 3. 浏览器自动打开 [本地工作台](http://127.0.0.1:8765/)。没有自动打开时手动访问。保留终端窗口，按 Ctrl+C 停止。再次启动使用同一脚本，锁文件未变时跳过安装。无密钥先点「开始使用」，可导入、检索、保存与导出。
 4. 扫描件识别可选。停止服务，双击 install-ocr.cmd，确认列出的 OCR 语言包含所需语言，必要时从 Windows 语言设置安装相应识别包，重启服务。无需密钥。若安装失败，仍可阅读原件与检索文字层。
+
+## 可选视觉服务
+
+已有 .env 不会自动更新。另填 VISION_BASE_URL（兼容 Chat Completions 的 HTTPS 根地址，按服务要求包含 /v1，不含 /chat/completions）、VISION_MODEL、VISION_API_KEY 后重启。模型须支持 image_url 的 JPEG 数据 URL。未配置时可照常使用本地 OCR 或手录。每次视觉转录单独确认，关闭 Tutor 仍可主动发起视觉转录。
 
 ## 自带密钥与授权
 

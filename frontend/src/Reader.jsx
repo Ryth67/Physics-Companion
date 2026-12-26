@@ -160,6 +160,8 @@ export default function Reader({doc,start,close,term="",position=0,onPage,onRead
   Progress(old=>old.page===i&&old.fraction===tick?old:{page:i,fraction:tick})
  }
  const isPdf=/\.pdf$/i.test(doc.name)
+ const [transcript,setTranscript]=useState(false)
+ const showPage=isPdf&&!transcript
  const texts=React.useMemo(()=>doc.pages.map(p=>p.raw||p.text),[doc])
  const key=search??query
  const anchor=React.useMemo(()=>norm(texts[start]?.slice(0,position)||"").length,[texts,start,position])
@@ -194,7 +196,7 @@ export default function Reader({doc,start,close,term="",position=0,onPage,onRead
   const root=body.current
   current.current=i;fraction.current=0;target.current=match?i:null;P(i);report(i,0)
   const sheet=root.children[i]
-  root.scrollTop=isPdf&&sheet?sheet.offsetTop-16:0
+  root.scrollTop=showPage&&sheet?sheet.offsetTop-16:0
   if(match&&sheet?.querySelector('.matched')){
    sheet.querySelector('.matched').scrollIntoView?.({block:'center'})
    target.current=null
@@ -202,10 +204,10 @@ export default function Reader({doc,start,close,term="",position=0,onPage,onRead
  }
  React.useLayoutEffect(()=>{
   const root=body.current,sheet=root.children[current.current]
-  if(source&&sheet)root.scrollTop=sheet.offsetTop-16+fraction.current*sheet.offsetHeight
- },[size,source,zoom])
+  if(showPage&&source&&sheet)root.scrollTop=sheet.offsetTop-16+fraction.current*sheet.offsetHeight
+ },[size,source,zoom,showPage])
  function sync(){
-  if(!isPdf){
+  if(!showPage){
    const root=body.current
    report(page,root.scrollTop/Math.max(1,root.scrollHeight))
    return
@@ -235,12 +237,12 @@ export default function Reader({doc,start,close,term="",position=0,onPage,onRead
   return ()=>window.removeEventListener('keydown',handle)
  },[source])
  useEffect(()=>{
-  if(!isPdf){
+  if(!showPage){
    if(!key&&page===start&&initialFraction)body.current.scrollTop=body.current.scrollHeight*initialFraction
    const match=highlight(body.current,key,page===start?anchor:0)
    if(match&&target.current===page){target.current=null;match.scrollIntoView?.({block:'center'})}
   }
- },[key,page,start,anchor,isPdf])
+ },[key,page,start,anchor,showPage])
  const hits=React.useMemo(()=>query?texts.flatMap((t,i)=>norm(t).includes(norm(query))?[i]:[]):[],[query,texts])
  function find(){if(hits.length)jump(hits.find(n=>n>page)??hits[0],true)}
  function download(){
@@ -257,18 +259,21 @@ export default function Reader({doc,start,close,term="",position=0,onPage,onRead
  <button disabled={page===texts.length-1} title="下一页" onClick={()=>jump(page+1)}><ChevronRight/></button>
  <button title="缩小" disabled={percent<=25} onClick={()=>Z(Math.max(25,percent-25))}><Minus/></button>{percent}%
  <button title="放大" disabled={percent>=300} onClick={()=>Z(Math.min(300,percent+25))}><Plus/></button>
- {isPdf&&<><button title="适应宽度" aria-pressed={zoom===100} onClick={()=>Z(100)}><MoveHorizontal/></button>
+ {isPdf&&(transcript||doc.pages[page].ocr||doc.pages[page].corrected)&&
+  <button aria-pressed={transcript} onClick={()=>{setTranscript(!transcript);fraction.current=0;body.current.scrollTop=0;Z(100)}}>{transcript?'返回原页':'阅读转录'}</button>}
+ {showPage&&<><button title="适应宽度" aria-pressed={zoom===100} onClick={()=>Z(100)}><MoveHorizontal/></button>
  <button title="适应高度" aria-pressed={!zoom} onClick={()=>Z(0)}><MoveVertical/></button></>}
- <AskPages doc={doc} page={page} body={body} onReading={onReading} progress={progress}/>
+ <AskPages key={String(transcript)} doc={doc} page={page} body={body} onReading={onReading} progress={progress}/>
  <button title="下载原件" onClick={download}><Download/></button>
  </div>
  return <aside className={onPage?"reader centerReader":"reader"}>
  {toolbar?toolbar(controls):<><nav><b>{doc.name}</b><span className="grow"/><button title="关闭阅读器" onClick={close}><X/></button></nav>
  {controls}
  <form className="row" onSubmit={e=>{e.preventDefault();find()}}><input placeholder="搜索原文，回车跳到匹配页" value={query} onChange={e=>Q(e.target.value)}/>{query&&hits.length+(isPdf?' 页匹配':' 段匹配')}<button title="下一个匹配"><Search/></button></form></>}
- {isPdf&&term&&page===start&&(doc.pages[page].ocr||doc.pages[page].corrected)&&<div className="note transcriptMatch">转录摘录 · <mark>{term}</mark></div>}
+ {transcript&&<div className="note transcriptMatch">转录视图 · 可选中公式提问，请对照原页核实</div>}
+ {showPage&&term&&page===start&&(doc.pages[page].ocr||doc.pages[page].corrected)&&<div className="note transcriptMatch">转录摘录 · <mark>{term}</mark></div>}
  <div className="paper" ref={body} onScroll={sync} tabIndex={0} aria-label="原始讲义">
- {isPdf?(source?ratios.map((ratio,index)=>{
+ {showPage?(source?ratios.map((ratio,index)=>{
   const width=zoom?size[0]*zoom/100:size[1]/ratio
   return <div className="sheet" key={index} style={{width,height:width*ratio}}>
    <Sheet {...{source,index,width,body,target}} initial={start} position={index===start?anchor:0} query={key}/>

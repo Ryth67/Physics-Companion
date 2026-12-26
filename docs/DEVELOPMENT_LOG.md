@@ -1,5 +1,11 @@
 # 开发日志
 
+## 2026-12-27 · v0.10.0 公式学习与物理复核
+
+- frontend/src 的 focus、lecture、contextBuilder 与 PhysicsTools 共享选区窗口。App、Reader、Library、documents 支持图片转录、人工校对与阅读转录。backend/app.py、physics.py 使用按需模型请求，视觉服务独立配置。同步环境模板、打包清单、版本和手册。官网和 Atomic Lab 未变动。
+- Node 24 前端测试、生产与离线构建、候选包检查、Python 3.12 后端 40 项测试通过。先完成构建再运行后端页面测试。Chromium 143 使用模拟模型跑通选段分析、提问、复核、单页校对后选公式及切回原页。混合 PDF 用例曾一次未检出第 4 页，后续连续回归通过，原因待查。Chromium 131 缺少 PDF.js 所需的 toHex，建议使用较新浏览器。
+- backend/evaluate_physics.py 提供三科 30 题与人工评分。尚未运行付费模型、真实 Windows OCR 或干净 Windows 复装。下一步按 PHYSICS_EVAL.md 检查推理、长公式和多栏扫描件。
+
 ## 2026-12-21 · Atomic Lab 散射与能谱推导
 
 atomic-lab/src/stops.ts 与 main.ts 将 18 段拆为实验目的、起式、推导依据和结果，保留原有计时和参数。更新 Atomic-Lab.html。物理测试、模拟播放、类型检查与构建通过。尚未实测窄屏，下一步核对长标题和公式换行。

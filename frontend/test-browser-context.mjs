@@ -48,9 +48,12 @@ async function exercise(){
    selection.removeAllRanges()
    selection.addRange(range)
    await wait('.reader .promptRow button',n=>n?.title.includes('「G(k)=F(k-a)」'))
+   await click('.reader .focusAction')
+   await wait('.reader .focusHints',n=>n?.textContent.includes('合并指数'))
    await click('.reader .promptRow button')
    await wait('article',n=>n?.textContent.includes('平移方向如何确定'))
-   if(find('.workspace .promptRow'))throw Error('interrupted training')
+   await click('.physicsReview button')
+   await wait('.physicsReview blockquote',n=>n?.textContent==='平移方向')
    sessionStorage.fixture='free'
    location.href='/'
   }else if(sessionStorage.fixture==='personal'){
@@ -146,6 +149,15 @@ const server=createServer(async(req,res)=>{
  else if(req.url.startsWith('/api/')){
   res.setHeader('Content-Type','application/json')
   if(req.url==='/api/status')return res.end(JSON.stringify({configured:true,host:'mock',destination:'demo',model:'deepseek-flash'}))
+  if(req.url==='/api/focus'){
+   const job=JSON.parse(body)
+   if(job.selection!=='G(k)=F(k-a)'||!job.before.includes('频域平移'))return res.end('{}')
+   return res.end(JSON.stringify({step:'合并指数',questions:['G(k)=F(k-a) 的平移方向如何确定？']}))
+  }
+  if(req.url==='/api/physics-review'){
+   if(!JSON.parse(body).answer.includes('平移方向'))return res.end('{}')
+   return res.end(JSON.stringify({items:[{kind:'符号',quote:'平移方向',finding:'核对指数符号'}]}))
+  }
   if(req.url==='/api/tutor'){
    const job=JSON.parse(body)
    const first=job.fragments[0]
@@ -155,7 +167,7 @@ const server=createServer(async(req,res)=>{
    }
    if(job.question.includes('F(k-a)')){
     console.log('formula payload',first?.page,first?.excerpt==='G(k)=F(k-a)',first?.excerpt.length,job.coaching)
-    if(first?.page!==2||first.excerpt!=='G(k)=F(k-a)'||job.coaching!=='start'||!job.instruction.includes('频域平移'))return res.end('{}')
+    if(first?.page!==2||first.excerpt!=='G(k)=F(k-a)'||job.coaching||!job.instruction.includes('合并指数')||!job.fragments.some(f=>f.excerpt.includes('频域平移')))return res.end('{}')
     const question='平移方向如何确定？'
     return res.end(JSON.stringify({answer:question,coaching:{question}}))
    }
@@ -182,7 +194,7 @@ const server=createServer(async(req,res)=>{
 })
 server.listen(0,'127.0.0.1',()=>{
  const profile=mkdtempSync(join(tmpdir(),'Physics092-'))
- const edge=spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',['--headless','--no-first-run','--disable-background-networking','--disable-gpu','--user-data-dir='+profile,'http://127.0.0.1:'+server.address().port+'/knowledge'],{windowsHide:true,stdio:'ignore'})
+ const edge=spawn(process.env.PC_BROWSER||'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',['--headless','--no-first-run','--disable-background-networking','--disable-gpu','--user-data-dir='+profile,'http://127.0.0.1:'+server.address().port+'/knowledge'],{windowsHide:true,stdio:'ignore'})
  globalThis.finish=ok=>{edge.kill();server.closeAllConnections();server.close();process.exitCode=ok?0:1;clearTimeout(timer)}
  const timer=setTimeout(()=>finish(false),30000)
 })

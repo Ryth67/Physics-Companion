@@ -1,5 +1,9 @@
 # 架构与模块关系
 
+## 0.10.0
+
+focus.js 按原文偏移截取最多 400 字前文和 240 字后文。contextBuilder.js 在选段后优先加入同页窗口。lecture.js 生成本地提示。PhysicsTools.jsx 仅在点击时调用 /api/focus 与 /api/physics-review，两者沿用 Tutor 授权。backend/physics.py 限制输出，复核引句必须见于回答，单位式交给既有隔离进程。/api/vision/status 返回独立目标，/api/vision 要求同源、客户端标记及绑定地址和模型的 vision 确认。只接收最多 4 MiB JPEG，后端转为图片消息。
+
 ## 函数空间实验
 
 v0.1.3 由 catalog.ts 的 standalone 标记启用自有正文。Lab.tsx 继续负责地址与实验切换，各章独立持有临时状态。其他三个实验继续使用原有模板。
@@ -22,7 +26,7 @@ GET /api/status 仅检查后端配置，返回 configured、主机、默认模�
 
 ## Tutor 教学策略
 
-Reader 的选区在选取结束时更新，页内位置按 5% 分段并等待 240 毫秒。App 在同一来源的标签页间共享最近阅读书签。lecture.js 复用章节索引、原文页和 chunksFor，计算当前章节、小节、片段和推荐。页内比例只估计文本位置，显式选段和命中片段优先。版本失效时放弃旧定位。推荐生成不请求模型，点击后走原 send 和 questionContext。阅读器中新开的训练需要本次点击触发，恢复草稿或链接不会自动发送。
+Reader 的选区在选取结束时更新，页内位置按 5% 分段并等待 240 毫秒。App 在同一来源的标签页间共享最近阅读书签。lecture.js 复用章节索引、原文页和 chunksFor，计算当前章节、小节、片段和推荐。页内比例只估计文本位置，显式选段和命中片段优先。版本失效时放弃旧定位。基础推荐不请求模型，点击后走原 send 和 questionContext。阅读器中新开的训练需要本次点击触发，恢复草稿或链接不会自动发送。
 
 adaptive.js 从存留消息按位置重算定性状态。发送时按需加入学习线索，学习记录不能作为讲义引文。模型判断已独立达成目标时可返回 coaching.complete，服务端仅在 assess 有作答摘录、技能描述、无误区和待答题时接受该提前收束信号。
 

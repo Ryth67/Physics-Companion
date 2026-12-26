@@ -1,3 +1,4 @@
+import {neighborhood} from './focus'
 import {concepts,retrieve,prerequisites,documentVersion,norm} from './search'
 import {chunksFor} from './chunks'
 import {courses} from './data'
@@ -60,6 +61,14 @@ export function sourceFor(docs,chat,q){
    }else include(pinned,pageChunk(pinned,i),'指定页')
   }
   if(!chosen.length)return empty
+  if(chat.selection){
+   const i=indices[0],{offset,length}=chat.selection
+   const page=pinned.pages[i]
+   const {before,after}=neighborhood(page.raw??page.text,chat.selection)
+   for(const [excerpt,start,reason] of [[before,offset-before.length,'选段前文'],[after,offset+length,'选段后文']]){
+    include(pinned,{i,offset:start,excerpt,fragmentId:[pinned.id,documentVersion(pinned),i+1,start,excerpt.length,'near'].join(':')},reason)
+   }
+  }
  }
  function add(hit,why){
   if(!hit||chosen.length>=limit)return

@@ -1,3 +1,4 @@
+import {visionImage} from './PhysicsTools'
 import {evidenceIndex} from './evidence'
 import {classify,fields,automaticReview,reviewEnabled,chapterAt} from './classification'
 import {clearUsage,readUsage,sorted,useEvent,savedSort,saveSort} from './usage'
@@ -272,6 +273,11 @@ function PageEditor({doc,index,save,cancel}){
  const page=doc.pages[index]
  const [text,T]=useState(page.raw??page.text),[busy,B]=useState(false),[error,E]=useState('')
  const [recognized,OCR]=useState(null)
+ const [draft,preview]=useState('')
+ async function vision(){
+  const result=await visionImage(()=>recognizePage(doc,index,controller.signal,true),controller.signal,'PDF 第 '+(index+1)+' 页')
+  if(result)preview(result)
+ }
  const [controller]=useState(()=>new AbortController())
  useEffect(()=>()=>controller.abort(),[controller])
  async function run(action){
@@ -282,7 +288,15 @@ function PageEditor({doc,index,save,cancel}){
   <strong>校对第 {index+1} 页</strong>
   <p>本机识别只处理当前页。请对照原件核对公式、符号与阅读顺序。</p>
   <button disabled={busy} onClick={()=>run(async()=>{const result=await recognizePage(doc,index,controller.signal);OCR(result);T(result)})}>本地 OCR 识别</button>
+  <button disabled={busy} onClick={()=>run(vision)}>视觉转录本页 · 在线</button>
+  {draft&&<div className="visionDraft">
+   <strong>模型草稿 · 对照原页核对【待核对】、积分限与上下标</strong>
+   <Rich>{draft}</Rich>
+   <button disabled={busy} onClick={()=>{OCR(draft);T(draft);preview('')}}>替换编辑框内容</button>
+   <button disabled={busy} onClick={()=>preview('')}>放弃草稿</button>
+  </div>}
   <textarea aria-label="校对文本" maxLength={60000} disabled={busy} value={text} onChange={e=>T(e.target.value)}/>
+  <details><summary>预览校对后的公式</summary><Rich>{text}</Rich></details>
   {(page.corrected||page.ocr)&&<details><summary>首次提取文本</summary><pre>{page.originalRaw||'无文字层'}</pre></details>}
   {!!page.corrections?.length&&<details><summary>校对记录 · {page.corrections.length}</summary>
    {page.corrections.map((r,i)=><details key={i}><summary>{r.at?new Date(r.at).toLocaleString():'旧版本'}</summary>

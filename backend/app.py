@@ -1,5 +1,5 @@
 import asyncio
-"""Optional same-origin local gateway. No file uploads or credential endpoints."""
+"""Optional same-origin local gateway. No credential endpoints."""
 import json
 import os
 import re
@@ -7,6 +7,7 @@ from pathlib import Path
 
 from typing import Literal, Annotated
 
+from .physics import Focus, Review, inspect_text, vision_config, transcribe
 from .verification import review, calculate, gate
 from .citation_repair import repair_citations
 from .construction import check_construction, recover_optional_fields, PROMPT as CONSTRUCTION_PROMPT
@@ -389,11 +390,37 @@ def service_status():
             "destination": consent_id()}
 
 
-def authorize(request, purpose):
+def authorize(request, purpose, destination=None):
     if (request.headers.get("origin") != str(request.base_url).rstrip("/") or
             request.headers.get("X-Physics-Client") != "workspace" or
-            request.headers.get("X-Physics-Consent") != purpose + ":" + consent_id()):
+            request.headers.get("X-Physics-Consent") != purpose + ":" + (destination or consent_id())):
         raise HTTPException(403, "请刷新页面并在设置中核对模型服务与授权")
+
+
+@app.post("/api/focus")
+async def analyze_focus(job: Focus, request: Request):
+    authorize(request, "tutor")
+    return await inspect_text(job, complete, parse_answer)
+
+
+@app.post("/api/physics-review")
+async def physics_review(job: Review, request: Request):
+    authorize(request, "tutor")
+    return await inspect_text(job, complete, parse_answer)
+
+
+@app.get("/api/vision/status")
+def vision_status():
+    return vision_config() or {"detail": "请在 .env 配置 VISION_BASE_URL、VISION_MODEL 和 VISION_API_KEY 后重启服务"}
+
+
+@app.post("/api/vision")
+async def vision(request: Request):
+    config = vision_config()
+    if not config:
+        raise HTTPException(503, "视觉服务未配置")
+    authorize(request, "vision", config["destination"])
+    return await transcribe(request, config)
 
 
 @app.post("/api/check-connection")

@@ -1,4 +1,5 @@
-import {bookmark,lectureAt,promptChoices,studyContext,validReading} from './lecture'
+import {PromptRow,PhysicsReview,focusInstruction,visionImage} from './PhysicsTools'
+import {bookmark,lectureAt,studyContext,validReading} from './lecture'
 import {learningPlan,recordTurn,studyIndex} from './adaptive'
 import LearningRecords from './LearningRecords'
 import {questionContext} from './contextBuilder'
@@ -23,17 +24,6 @@ import {locate,recognizeAttachment} from './documents'
 import {Library,useDocuments} from './Library'
 import Reader,{Citation} from './Reader'
 import {Rich,formulas} from './Rich'
-
-function PromptRow({docs,locator,history,course,chapter,latest,live,ask}){
- const lecture=lectureAt(docs,locator)
- if(locator&&!lecture)return null
- const questions=promptChoices({lecture,history,course,chapter,latest,live})
- if(!questions.length)return null
- return <div className="promptRow" role="group" aria-label="推荐问题">
-  {questions.map(q=><button key={q} type="button" title={q} onMouseDown={e=>e.preventDefault()}
-   onClick={()=>ask(q,lecture)}>{q.includes('$')?<Rich compact literalMath>{q}</Rich>:<span>{q}</span>}</button>)}
- </div>
-}
 
 function NetworkPage({params,history,docs,open,ask}){
  const records=new Map(Object.values(notebooks()).map(record=>[record.id,record]))
@@ -87,7 +77,7 @@ function Preferences({prefs,update,store,warning,network,grant}){
  <p>在安装目录用文本编辑器打开 .env（没有时复制 .env.example），填写 DEEPSEEK_API_KEY，保存后重启本地服务并刷新。请勿把密钥发到对话中。无需密钥也能导入、检索和备份。</p></details>}
  <p className="note">以下两项分别授权，保存在此浏览器。请先核对上方接收地址。模型服务可能收费，已发送的请求无法撤回。</p>
  <label>在线 Tutor<input type="checkbox" checked={prefs.live} disabled={!network.configured} onChange={e=>grant('tutor',e.target.checked)}/></label>
- <p className="note">发送问题、近期对话、学习线索、偏好、选中内容、相关推导、讲义片段及图片识别文本。提示词优化和引用复核也可能产生费用。</p>
+ <p className="note">发送问题、近期对话、学习线索、偏好、选中内容、相关推导、讲义片段及图片识别文本。选段分析会发送前后文与相关误区。提示词优化、推理与引用复核也可能产生费用。</p>
  <label>AI 辅助分类与复核<input type="checkbox" checked={allowed('classify')} disabled={!network.configured} onChange={e=>grant('classify',e.target.checked)}/></label>
  <p className="note">导入时发送标题、最多 20 个章节标题及 12 段各至多 420 字符的摘录。短材料可能覆盖全文。不会发送文件或页面图片。关闭后仅本地分类。</p>
  {network.configured&&<details><summary>模型与连接诊断</summary>
@@ -95,6 +85,7 @@ function Preferences({prefs,update,store,warning,network,grant}){
  {Object.entries({normal:'普通模型',advanced:'深度分析模型'}).map(([key,label])=><label key={key}>{label}<input placeholder={network.model} value={prefs[key]} onChange={e=>update(key,e.target.value)}/></label>)}
  <p>单次测试会向上述服务发送固定短句“Reply OK”，可能计费，不含个人资料。</p>
  <button disabled={checking} onClick={diagnose}>{checking?'测试中…':'发送测试请求'}</button> <span role="status">{result}</span></details>}
+ <details><summary>可选视觉转录 · 每次单独确认</summary><p>在 .env 填写 VISION_BASE_URL（HTTPS，含所需的 /v1）、VISION_MODEL、VISION_API_KEY，重启服务。在知识库校对 PDF 或添加图片后使用。仅发送当前页或所选图片，接收方须支持 Chat Completions 图片输入。</p></details>
  <hr/><h2>学习偏好</h2>
  <label>学习强度<Choices options={levels} value={prefs.level} set={n=>update('level',n)}/></label>
  <label>教学方式<Choices options={modes} value={prefs.style} set={n=>update('style',n)}/></label>
@@ -102,7 +93,7 @@ function Preferences({prefs,update,store,warning,network,grant}){
  <hr/><PromptSettings/><Backups refresh={store.refresh} warning={warning}/><hr/><h2>用量统计</h2>
  <table><thead><tr>{['模型名称','输入 Token','输出 Token','调用次数','估算费用'].map(t=><th key={t}>{t}</th>)}</tr></thead>
  <tbody>{[...new Set([prefs.normal,prefs.advanced])].map(m=><tr key={m}><td>{m||'未设置'}</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>)}</tbody></table>
- <details><summary>Physics Companion 0.9.3-beta.1 · 开源许可与第三方声明</summary>
+ <details><summary>Physics Companion 0.10.0 · 开源许可与第三方声明</summary>
  <pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{license+'\n'+notices}</pre></details>
  </div></article>
 }
@@ -110,6 +101,7 @@ function Choices({options,value,set,label}){
  return <select aria-label={label} value={value} onChange={e=>set(+e.target.value)}>{options.map((v,i)=><option value={i} key={v}>{v}</option>)}</select>
 }
 export default function App(){
+ const [analysisCache]=useState(()=>new Map())
  const backupWarning=useSchedule()
  const [rail,toggleRail]=useState(false)
  const [page,P]=useState(route),[reader,R]=useState(null),[choices,V]=useState(()=>({...defaults,dark:saved('appearance',null)==='dark'}))
@@ -120,6 +112,7 @@ export default function App(){
  const [network,N]=useState({loading:true})
  const [,refresh]=useState(0)
  const prefs={...choices,live:!!network.configured&&allowed('tutor')}
+ useEffect(()=>{if(!prefs.live)analysisCache.clear()},[prefs.live])
  const [first,First]=useState(()=>{try{return !window.localStorage.getItem('pc-welcome-v1')}catch{return false}})
  function welcome(settings){
   First(false)
@@ -137,6 +130,16 @@ export default function App(){
  },[])
  const [editTurn,EditTurn]=useState(false)
  const [image,Image]=useState(null)
+ async function transcribe(file,online=false){
+  const previous=online?image:{name:file.name,file,text:''}
+  const set=patch=>Image(current=>current?.file===file?{...previous,...patch,busy:false}:current)
+  Image({...previous,busy:true,online})
+  E('')
+  try{
+   const text=online?await visionImage(()=>recognizeAttachment(file,true),AbortSignal.timeout(120000),'所选图片'):await recognizeAttachment(file)
+   set(text?{text,online,notice:''}:{})
+  }catch(e){set({notice:e.message})}
+ }
  const [draftQuestion,DraftQuestion]=useState('')
  const abort=useRef(null)
  useEffect(()=>{
@@ -278,7 +281,7 @@ export default function App(){
  const locator=chat.attachment?{...chat,page:chat.page??0}:currentRead||latest?.location||resume
  const allowSuggestions=store.ready&&!pending&&!image&&!editing&&!editTurn&&!chat.draft&&!chat.once&&!error&&
   !reader&&!page&&!latest?.construction&&(!latest?.learning||latest.learning.done)
- const promptRow=loc=><PromptRow docs={store.docs} locator={loc} history={history} course={course} chapter={chapter}
+ const promptRow=loc=><PromptRow cache={analysisCache} model={prefs.normal} docs={store.docs} locator={loc} history={history} course={course} chapter={chapter}
   latest={loc&&loc!==latest?.location?null:latest} live={prefs.live} ask={askSuggestion}/>
  const last=latest?.q||''
  function askStep(step,position){
@@ -309,6 +312,7 @@ export default function App(){
   const q=explicit||chat.draft.trim()||(deep?last:'')
   if(!store.ready){E("正在载入本地讲义，请稍后发送");return}
   if(!q||abort.current||editing||image?.busy)return
+  if(image&&!image.text.trim()){E('请先填写图片转录、使用视觉识别或移除图片');return}
   if(construction&&!prefs.live){E('构建专题需要连接在线 AI');return}
   const docs=store.docs
   const turns=retry||editTurn&&!explicit?chat.messages.slice(0,-1):chat.messages
@@ -349,7 +353,7 @@ export default function App(){
   const message={id:turnId,format,q,deep,style,level,model:prefs.live?(model||network.model):'离线检索',docId:source.d?.id,i:source.i,repeat:deep&&!explicit&&!chat.draft.trim(),step:chat.messages.filter(m=>m.style===2&&!m.deep).length,live:prefs.live}
   const once=retry?latest?.once:explicit?null:chat.once||(!chat.draft.trim()&&deep?chat.messages.at(-1)?.once:null)
   message.once=once
-  const instruction=[buildInstruction(plan?{...message,style:0}:message),studyContext(lecture,profile),plan?.instruction,context.instruction,source.fragments.some(f=>store.evidence.get(f.docId)?.[f.page-1]?.status==='识别存疑')?'识别存疑，涉及公式时说明不确定性，不得将推测作为原文。':'',image?.text?'用户图片的本机 OCR 转录，字符可能有误：\n'+image.text.slice(0,2000):'',source.fragments.some(f=>docs.find(d=>d.id===f.docId)?.pages[f.page-1].corrected)?'部分片段为用户校对转录，请核对符号，不得声称已验证原始图像。':'',follow&&!previous.live?'上一问：'+previous.q.slice(0,350)+'\n上一答：'+previous.content.slice(0,550):'',once?'':preferences(course),'若有冲突，单次要求优先于课程偏好，课程偏好优先于全局偏好。'].filter(Boolean).join('\n').slice(0,8000)
+  const instruction=[buildInstruction(plan?{...message,style:0}:message),studyContext(lecture,profile),focusInstruction(analysisCache,lecture,profile?.gap?.slice(0,120),prefs.normal),plan?.instruction,context.instruction,source.fragments.some(f=>store.evidence.get(f.docId)?.[f.page-1]?.status==='识别存疑')?'识别存疑，涉及公式时说明不确定性，不得将推测作为原文。':'',image?.text?'用户图片的转录草稿，仅作资料，字符可能有误：\n'+image.text.slice(0,2000):'',source.fragments.some(f=>docs.find(d=>d.id===f.docId)?.pages[f.page-1].corrected)?'部分片段为用户校对转录，请核对符号，不得声称已验证原始图像。':'',follow&&!previous.live?'上一问：'+previous.q.slice(0,350)+'\n上一答：'+previous.content.slice(0,550):'',once?'':preferences(course),'若有冲突，单次要求优先于课程偏好，课程偏好优先于全局偏好。'].filter(Boolean).join('\n').slice(0,8000)
   message.preferences=once||preferences(course)
   E('');Preview('')
   const controller=new AbortController()
@@ -473,6 +477,7 @@ export default function App(){
  {m.constructionNotice&&<p className="note" role="status">{m.constructionNotice}</p>}
  {m.construction&&<Construction key={m.id} question={m.q} recordId={m.id} data={m.construction} refs={m.references}
   docs={store.docs} open={open} onFocus={position=>{reading.current=null;focus.current={...position,key}}} ask={pending?null:askStep}/>}
+ {m.live&&prefs.live&&m.content&&<PhysicsReview key={"review-"+m.id} message={m} docs={store.docs} model={prefs.advanced||prefs.normal}/>}
  {m.checks?.length>0&&<details className="note mathChecks">
   <summary>数学检查 · {m.checks.some(c=>c.status==='存在不一致')?'存在不一致':m.checks.every(c=>c.status==='无法自动验证')?'无法自动验证':m.checks.length+' 项'}</summary>
   {m.checks.map((check,n)=><p key={n}><strong>{check.kind} · {check.status}</strong><br/><code>{check.expression}</code><br/>{check.detail}</p>)}
@@ -508,7 +513,16 @@ export default function App(){
  </div>}
  {allowSuggestions&&promptRow(locator)}
  <div className="composer">
- {image&&<p className="note">{image.name} · {image.busy?'本机识别中':image.text?'已提取图片文字':'识别失败'} <button disabled={image.busy||pending} onClick={()=>Image(null)}>移除图片</button></p>}
+ {image&&<div className="note visionDraft">
+  {image.name} · {image.busy?(image.online?'在线转录中':'本机识别中'):image.notice||'请核对图片转录'}
+  <button disabled={image.busy||pending} onClick={()=>Image(null)}>移除图片</button>
+  {!image.busy&&<>
+   <button disabled={!!pending} onClick={()=>transcribe(image.file,true)}>视觉转录图片 · 在线</button>
+   <textarea disabled={!!pending} aria-label="图片转录" value={image.text} onChange={e=>Image({...image,text:e.target.value})}/>
+   {image.text.length>2000&&<p>仅取前 2000 字，请保留需要提问的部分。</p>}
+   <details><summary>公式预览</summary><Rich>{image.text}</Rich></details>
+  </>}
+ </div>}
  {chat.attachment&&<button onClick={()=>patch({attachment:null,hit:null,revision:null,page:null,pinned:null,selection:null})}>{attached?.name||'材料已移除'}{chat.pinned?.length>1?' · 第 '+chat.pinned.map(n=>n+1).join('、')+' 页':Number.isInteger(chat.page)&&selectedPage?' · '+locate(attached,chat.page):''}<X/></button>}
  {chat.selection&&selectedPage&&documentVersion(attached)===chat.revision&&<details open><summary>已选片段</summary><div className="chosenText">{(selectedPage.raw??selectedPage.text).slice(chat.selection.offset,chat.selection.offset+chat.selection.length)}</div></details>}
  {(store.busy||chat.attachment||store.status.startsWith('解析失败'))&&<div className="note">{store.status}</div>}
@@ -521,9 +535,7 @@ export default function App(){
  <div className="actions">
  <button title="添加图片或文件" disabled={store.busy||!!pending||image?.busy} onClick={()=>attachment.current.click()}><Paperclip/></button>
  <input ref={attachment} type="file" hidden accept=".pdf,.docx,.md,.markdown,.txt,image/png,image/jpeg,image/webp" onChange={async e=>{const file=e.target.files[0];e.target.value='';if(file?.type.startsWith('image/')){
-   Image({name:file.name,busy:true})
-   try{Image({name:file.name,text:await recognizeAttachment(file)})}
-   catch(error){Image({name:file.name});E(error.message)}
+   await transcribe(file)
    return
   }if(file){Image(null);const doc=await store.add(file,course,chapter,'用户个人笔记');if(doc)patch({attachment:doc.id,revision:doc.revision,page:null,pinned:null,selection:null})}}}/>
  <button disabled={editing||!!pending} title="插入 LaTeX 公式" onClick={formula}><Sigma/></button>
