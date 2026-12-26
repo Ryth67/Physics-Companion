@@ -1,5 +1,11 @@
 # 架构与模块关系
 
+## 0.11.0
+
+- obstacles.js 从保留的对话重算复习项。adaptive.js 选择教学策略，LearningRecords.jsx 启动单题训练。复习关联用消息 ID，按课程和领域隔离。普通问答只取一条相关提示，不额外请求模型。
+- focus.js 与 contextBuilder.js 共享选段及邻文。补充检索本页较早内容和前两页的定义、条件或公式，识别到明确式号时最多回查前八页。候选按式号、条件、符号和距离排序。/api/focus 最多接收六段，每段不超过 550 字符。backend/physics.py 在原数组对应片段内逐字核对引文，最多返回四步。问题列表不合格时仍可显示有效步骤。匹配只确认文字存在，无法证明逻辑正确。
+- Region.jsx 预览 PDF，documents.js 将归一化框映射至独立画布，长边至多 2200 像素。本地 OCR 读取灰度像素，在线视觉转录逐次确认后只上传框内 JPEG。recognition.js 依据字形尺寸和基线产生上下标候选，并检查转录符号，所有草稿沿用人工校对流程。
+
 ## 0.10.0
 
 focus.js 按原文偏移截取最多 400 字前文和 240 字后文。contextBuilder.js 在选段后优先加入同页窗口。lecture.js 生成本地提示。PhysicsTools.jsx 仅在点击时调用 /api/focus 与 /api/physics-review，两者沿用 Tutor 授权。backend/physics.py 限制输出，复核引句必须见于回答，单位式交给既有隔离进程。/api/vision/status 返回独立目标，/api/vision 要求同源、客户端标记及绑定地址和模型的 vision 确认。只接收最多 4 MiB JPEG，后端转为图片消息。

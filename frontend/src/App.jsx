@@ -1,3 +1,4 @@
+import {relevantGap,teachingHint} from './obstacles'
 import {PromptRow,PhysicsReview,focusInstruction,visionImage} from './PhysicsTools'
 import {bookmark,lectureAt,studyContext,validReading} from './lecture'
 import {learningPlan,recordTurn,studyIndex} from './adaptive'
@@ -77,7 +78,7 @@ function Preferences({prefs,update,store,warning,network,grant}){
  <p>在安装目录用文本编辑器打开 .env（没有时复制 .env.example），填写 DEEPSEEK_API_KEY，保存后重启本地服务并刷新。请勿把密钥发到对话中。无需密钥也能导入、检索和备份。</p></details>}
  <p className="note">以下两项分别授权，保存在此浏览器。请先核对上方接收地址。模型服务可能收费，已发送的请求无法撤回。</p>
  <label>在线 Tutor<input type="checkbox" checked={prefs.live} disabled={!network.configured} onChange={e=>grant('tutor',e.target.checked)}/></label>
- <p className="note">发送问题、近期对话、学习线索、偏好、选中内容、相关推导、讲义片段及图片识别文本。选段分析会发送前后文与相关误区。提示词优化、推理与引用复核也可能产生费用。</p>
+ <p className="note">发送问题、近期对话、学习线索、偏好、选中内容、相关推导、讲义片段及图片识别文本。选段分析和讲解会参考同一讲义的关联片段和一条匹配的跨会话误区。提示词优化、推理与引用复核也可能产生费用。</p>
  <label>AI 辅助分类与复核<input type="checkbox" checked={allowed('classify')} disabled={!network.configured} onChange={e=>grant('classify',e.target.checked)}/></label>
  <p className="note">导入时发送标题、最多 20 个章节标题及 12 段各至多 420 字符的摘录。短材料可能覆盖全文。不会发送文件或页面图片。关闭后仅本地分类。</p>
  {network.configured&&<details><summary>模型与连接诊断</summary>
@@ -93,7 +94,7 @@ function Preferences({prefs,update,store,warning,network,grant}){
  <hr/><PromptSettings/><Backups refresh={store.refresh} warning={warning}/><hr/><h2>用量统计</h2>
  <table><thead><tr>{['模型名称','输入 Token','输出 Token','调用次数','估算费用'].map(t=><th key={t}>{t}</th>)}</tr></thead>
  <tbody>{[...new Set([prefs.normal,prefs.advanced])].map(m=><tr key={m}><td>{m||'未设置'}</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>)}</tbody></table>
- <details><summary>Physics Companion 0.10.0 · 开源许可与第三方声明</summary>
+ <details><summary>Physics Companion 0.11.0 · 开源许可与第三方声明</summary>
  <pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{license+'\n'+notices}</pre></details>
  </div></article>
 }
@@ -289,6 +290,15 @@ export default function App(){
   if(page)go('')
   send(false,step.question||'为什么这一步可以这样处理？'+step.goal,false,false,position)
  }
+ function reviewGap(item){
+  const c=courses[item.course]?item.course:course
+  const h=courses[c].chapters[item.chapter]?item.chapter:0
+  const next=c+'-'+h+':'+crypto.randomUUID()
+  const q='针对「'+item.gap+'」出一道新的纠错题，先让我判断并说明理由。'
+  launch.current={key:next,q,review:item}
+  S(old=>({...old,[next]:{draft:q,messages:[]}}))
+  select(c,h,next)
+ }
  function askSuggestion(q,lecture){
   if(abort.current||!store.ready)return
   if(lecture&&!validReading(store.docs,lecture.target))return
@@ -304,11 +314,11 @@ export default function App(){
  }
  useEffect(()=>{
   if(launch.current?.key!==key)return
-  const {q}=launch.current
+  const {q,review}=launch.current
   launch.current=null
-  send(false,q)
+  send(false,q,false,false,null,null,review)
  },[key])
- async function send(deep=false,explicit='',retry=false,construction=false,position,suggested){
+ async function send(deep=false,explicit='',retry=false,construction=false,position,suggested,review){
   const q=explicit||chat.draft.trim()||(deep?last:'')
   if(!store.ready){E("正在载入本地讲义，请稍后发送");return}
   if(!q||abort.current||editing||image?.busy)return
@@ -323,10 +333,10 @@ export default function App(){
   const pinned=location||chat.attachment&&chat
   const selectedLecture=lectureAt(docs,pinned)
   const plan=prefs.live&&!construction&&!position&&!(deep&&!chat.draft.trim())?
-   learningPlan(q,turns,history,selectedLecture?.course??course,style,turnId,selectedLecture):null
+   learningPlan(q,turns,history,selectedLecture?.course??course,style,turnId,selectedLecture,review):null
   const learningGoal=plan&&[plan.continuing&&plan.goal,plan.focus,plan.question].filter(Boolean).join(' ')
   const reuse=plan?.continuing||!!(plan&&/这一章|本章|这道题|这段|这一段|这个公式|当前|这份讲义/.test(q))||!!(construction&&previous?.q===q)
-  const context=questionContext(docs,{...chat,...location,reading:currentRead||resume,course,chapter,level,messages:turns,deep,construction,reuse,learningGoal,teaching:!!plan&&!plan.domain,repeat:deep&&!chat.draft.trim()},q,active)
+  const context=questionContext(docs,{...chat,...location,reading:plan?.reviewOf&&!selectedLecture?null:currentRead||resume,course,chapter,level,messages:turns,deep,construction,reuse,learningGoal,teaching:!!plan&&!plan.domain,repeat:deep&&!chat.draft.trim()},q,active)
   const {source,follow}=context
   const expected=pinned?.revision
   if(context.invalid&&(chat.attachment||location)){E('定位已失效，请重新选择资料');return}
@@ -340,6 +350,7 @@ export default function App(){
   }
   const lecture=selectedLecture||lectureAt(docs,context.location)
   const profile=lecture&&studyIndex(history).get(lecture.scope)
+  const difficulty=relevantGap(history,lecture)
   if(plan&&!plan.continuing){
    plan.courseChapter=chapter
    if(!lecture&&!plan.focus){
@@ -353,7 +364,7 @@ export default function App(){
   const message={id:turnId,format,q,deep,style,level,model:prefs.live?(model||network.model):'离线检索',docId:source.d?.id,i:source.i,repeat:deep&&!explicit&&!chat.draft.trim(),step:chat.messages.filter(m=>m.style===2&&!m.deep).length,live:prefs.live}
   const once=retry?latest?.once:explicit?null:chat.once||(!chat.draft.trim()&&deep?chat.messages.at(-1)?.once:null)
   message.once=once
-  const instruction=[buildInstruction(plan?{...message,style:0}:message),studyContext(lecture,profile),focusInstruction(analysisCache,lecture,profile?.gap?.slice(0,120),prefs.normal),plan?.instruction,context.instruction,source.fragments.some(f=>store.evidence.get(f.docId)?.[f.page-1]?.status==='识别存疑')?'识别存疑，涉及公式时说明不确定性，不得将推测作为原文。':'',image?.text?'用户图片的转录草稿，仅作资料，字符可能有误：\n'+image.text.slice(0,2000):'',source.fragments.some(f=>docs.find(d=>d.id===f.docId)?.pages[f.page-1].corrected)?'部分片段为用户校对转录，请核对符号，不得声称已验证原始图像。':'',follow&&!previous.live?'上一问：'+previous.q.slice(0,350)+'\n上一答：'+previous.content.slice(0,550):'',once?'':preferences(course),'若有冲突，单次要求优先于课程偏好，课程偏好优先于全局偏好。'].filter(Boolean).join('\n').slice(0,8000)
+  const instruction=[buildInstruction(plan?{...message,style:0}:message),studyContext(lecture,profile),focusInstruction(analysisCache,lecture,difficulty?.gap.slice(0,120),prefs.normal),!plan?.focus&&teachingHint(difficulty),plan?.instruction,context.instruction,source.fragments.some(f=>store.evidence.get(f.docId)?.[f.page-1]?.status==='识别存疑')?'识别存疑，涉及公式时说明不确定性，不得将推测作为原文。':'',image?.text?'用户图片的转录草稿，仅作资料，字符可能有误：\n'+image.text.slice(0,2000):'',source.fragments.some(f=>docs.find(d=>d.id===f.docId)?.pages[f.page-1].corrected)?'部分片段为用户校对转录，请核对符号，不得声称已验证原始图像。':'',follow&&!previous.live?'上一问：'+previous.q.slice(0,350)+'\n上一答：'+previous.content.slice(0,550):'',once?'':preferences(course),'若有冲突，单次要求优先于课程偏好，课程偏好优先于全局偏好。'].filter(Boolean).join('\n').slice(0,8000)
   message.preferences=once||preferences(course)
   E('');Preview('')
   const controller=new AbortController()
@@ -423,7 +434,7 @@ export default function App(){
   confirmLabel={removal.all?(removal.stage===1?'继续确认':'确认清空'):'确认删除'}
   onClose={()=>Removal(null)} onConfirm={deleteConversations} busy={!!pending}/>}
  {show&&<aside className="history"><h3>对话历史</h3>
- <LearningRecords history={history} change={S} busy={!!pending}/>
+ <LearningRecords review={prefs.live&&!editing?reviewGap:null} history={history} change={S} busy={!!pending}/>
  <a className="link" href={url("knowledge-network")} target="_blank" rel="noopener">知识谱 ↗</a>
  {Object.entries(notebooks()).map(([id,record])=><button key={id} onClick={()=>{Notebook(record);Y(false)}}>
   我的推导 · {record.data.topic} · {record.data.paths[record.pathIndex].title}</button>)}<div className="row wrap">

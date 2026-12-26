@@ -14,7 +14,7 @@ function validLesson(m){
  return l===undefined||(
   typeof m.id==='string'&&m.id.length>0&&typeof l?.goal==='string'&&typeof l.mode==='string'&&
   typeof l.session==='string'&&Number.isInteger(l.remaining)&&l.remaining>=0&&l.remaining<=8&&
-  ['asked','question','skill','gap','next','evidence','domain','focus','topic','chapter','scope','pageKey'].every(k=>l[k]===undefined||typeof l[k]==='string')&&
+  ['asked','question','skill','gap','next','evidence','domain','reviewOf','focus','topic','chapter','scope','pageKey'].every(k=>l[k]===undefined||typeof l[k]==='string')&&
   (!l.evidence||m.q.includes(l.evidence)))
 }
 function validateLearning(data){
@@ -56,7 +56,7 @@ export async function archive({docs,learning}){
  }
  const checksums={}
  for(const [path,bytes] of Object.entries(files))checksums[path]=await hash(bytes)
- files['manifest.json']=json({application:'Physics Companion',schema:1,version:'0.10.0',createdAt:Date.now(),count:docs.length,checksums})
+ files['manifest.json']=json({application:'Physics Companion',schema:1,version:'0.11.0',createdAt:Date.now(),count:docs.length,checksums})
  files['manifest.sha256']=json(await hash(files['manifest.json']))
  // STORE avoids compressing PDFs twice and permits a bounded restore.
  const bytes=zipSync(files,{level:0})

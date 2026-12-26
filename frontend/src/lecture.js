@@ -1,7 +1,8 @@
-import {neighborhood,localQuestions} from './focus'
+import {derivationSources,neighborhood,localQuestions} from './focus'
 import {courses} from './data'
 import {chunksFor,documentVersion} from './chunks'
 import {chapterAt} from './classification'
+import {relevantGap} from './obstacles'
 import {studyIndex} from './adaptive'
 
 const clean=s=>(s||'').replace(/\s+/g,' ').replace(/^[#\s]+|[。；，：]+$/g,'').trim()
@@ -61,7 +62,8 @@ export function lectureAt(docs,loc){
   /本节小结/.test(text)?'review':/例题|例\s*\d|习题|exercise|example\s*\d/i.test(text)?'exercise':
   /推导|证明|代入|由此|可得|derive|proof/i.test(text)?'derive':
   page===0||heading?.page===page+1?'new':end?'end':next?'review':'reading'
- return {scope,focusText:selection?neighborhood(raw,selection):null,doubtful,pageKey:JSON.stringify([doc.id,loc.revision,page,chapter,section]),chapter,section,topic,domain:domain==='其他'?undefined:domain,formula,stage,
+ const sources=selection?derivationSources(doc,page,selection):[]
+ return {scope,sources,focusText:selection?neighborhood(raw,selection):null,doubtful,pageKey:JSON.stringify([doc.id,loc.revision,page,chapter,section]),chapter,section,topic,domain:domain==='其他'?undefined:domain,formula,stage,
   target,course:doc.course,courseChapter:doc.chapter}
 }
 
@@ -103,7 +105,8 @@ export function promptChoices({lecture,history,course,chapter,latest,live}){
    if(lecture.doubtful)pool.push('这段转录中哪些符号或上下标需要对照原页核实？')
    else pool.push(...localQuestions(lecture.focusText).slice(0,2))
   }
-  const difficulty=group?.gap?group:nearby
+  const obstacle=relevantGap(history,lecture)
+  const difficulty=obstacle?{gap:obstacle.gap,repeated:obstacle.misses>1}:lecture?undefined:group
   if(difficulty?.gap)pool.push('针对'+(difficulty.repeated?'反复出现的':'')+'「'+short(difficulty.gap)+'」出一道纠错题')
   if(!latest&&(recent||nearby?.last)?.question)pool.push('帮我复习这道未完成的问题「'+short((recent||nearby.last).question,34)+'」')
   if(Array.isArray(latest?.suggestions))pool.push(...latest.suggestions.filter(q=>typeof q==='string'&&q.length<=70).slice(0,1))

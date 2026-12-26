@@ -1,4 +1,4 @@
-# 安装 Physics Companion 0.10.0
+# 安装 Physics Companion 0.11.0
 
 当前是内部验收版。请从可信的交付目录取得文件和 SHA256SUMS.txt。在 PowerShell 中用 Get-FileHash 文件名 -Algorithm SHA256 比对。校验值用于发现文件变化，不能证明陌生来源可信。
 

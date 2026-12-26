@@ -151,15 +151,19 @@ export async function recognizePage(doc,index,signal,asImage=false){
  }finally{await source.destroy()}
 }
 
-export async function recognizeImage(source,index,signal,size=2400,details=false,asImage=false){
+export async function recognizeImage(source,index,signal,size=2400,details=false,asImage=false,area=null){
   signal.throwIfAborted()
   const page=await source.getPage(index+1)
   const base=page.getViewport({scale:1})
-  const viewport=page.getViewport({scale:size/Math.max(base.width,base.height)})
+  const crop=area||{x:0,y:0,width:1,height:1}
+  const scale=Math.min(size/Math.max(base.width*crop.width,base.height*crop.height),12000/Math.max(base.width,base.height))
+  const viewport=page.getViewport({scale})
   const canvas=document.createElement('canvas')
-  const width=canvas.width=Math.ceil(viewport.width),height=canvas.height=Math.ceil(viewport.height)
+  canvas.width=Math.ceil(viewport.width*crop.width)
+  canvas.height=Math.ceil(viewport.height*crop.height)
+  const transform=area?[1,0,0,1,-viewport.width*crop.x,-viewport.height*crop.y]:undefined
   const ctx=canvas.getContext('2d')
-  const task=page.render({canvasContext:ctx,viewport,background:'white'})
+  const task=page.render({canvasContext:ctx,viewport,transform,background:'white'})
   const abort=()=>task.cancel()
   signal.addEventListener('abort',abort)
   try{await task.promise}

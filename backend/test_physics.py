@@ -34,6 +34,21 @@ class PhysicsTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/focus", headers=self.headers, json=payload).status_code, 502)
 
     @patch("backend.app.complete", new_callable=AsyncMock)
+    def test_focus_trace(self, complete):
+        source = dict(page=2, offset=1, text="设 x > 0", role="定义与条件", origin="校对文本")
+        step = dict(source=1, quote="x > 0", reason="取正根")
+        complete.return_value = json.dumps(dict(step="开方", questions=["为何取正根？"],
+            steps=[step, dict(step, quote="x < 0"), dict(step, source=True), dict(step, source=2)]))
+        payload = dict(selection="x=√a", sources=[source])
+        response = self.client.post("/api/focus", headers=self.headers, json=payload)
+        self.assertEqual(response.json()["questions"], [])
+        steps = response.json()["steps"]
+        self.assertEqual(steps[0], step)
+        self.assertEqual(steps[1:], [dict(step, source=0, quote="")] * 3)
+        payload["sources"] *= 7
+        self.assertEqual(self.client.post("/api/focus", headers=self.headers, json=payload).status_code, 422)
+
+    @patch("backend.app.complete", new_callable=AsyncMock)
     def test_review(self, complete):
         payload = {"question":"动能的表达式？","answer":"动能为 mv。"}
         row = {"quote":"mv","kind":"量纲","finding":"右边是动量","units":"[J]=[kg*m/s]", "unitStatus":"可信"}

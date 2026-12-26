@@ -28,3 +28,69 @@ export function localQuestions({selection,before,after}){
  if(/≈|simeq|approx/.test(selection))questions.push(label+' 的小参数是什么，何时不能这样近似？')
  return questions
 }
+
+// Use the same source spans in the analysis panel and in follow-up Tutor requests.
+export function derivationSources(doc,page,range){
+ const current=doc.pages[page]
+ const raw=current.raw??current.text
+ const {selection,before,after}=neighborhood(raw,range)
+ const sources=[]
+ function add(i,offset,text,role){
+  if(!text.trim()||sources.some(s=>s.text.includes(text)))return
+  const p=doc.pages[i]
+  const origin=p.corrected?'校对文本':p.ocr?'OCR 待核对':/疑似乱码|识别存疑/.test(p.quality)?'识别存疑':'原文'
+  sources.push({page:i+1,offset,text,role,origin})
+ }
+ add(page,range.offset,selection,'选段')
+ add(page,range.offset-before.length,before,'选段前文')
+ add(page,range.offset+range.length,after,'选段后文')
+ const local=before+selection+after
+ const numbers=new Set([...local.matchAll(/(?:由|代入|利用|根据|式|公式|见|将)\s*[（(](\d+(?:[.-]\d+)*)[)）]/g)].map(m=>m[1]))
+ const symbols=new Set(selection.match(/\\[a-zA-Z]+|[A-Za-zα-ωΑ-Ω]/g)||[])
+ const candidates=[]
+ for(let i=page;i>=Math.max(0,page-(numbers.size?8:2));i--){
+  const p=doc.pages[i]
+  const text=p.raw??p.text
+  const end=i===page?range.offset-before.length:text.length
+  if(!end)continue
+  const earlier=text.slice(0,end)
+  let previousLine
+  for(const line of earlier.matchAll(/[^\n]+/g)){
+   let value=line[0],start=line.index
+   const label=value.match(/(?:[（(]|\\tag\{)(\d+(?:[.-]\d+)*)[)）}]\s*\$*\s*$/)
+   const numbered=label&&numbers.has(label[1])
+   if(numbered&&label[0]===value.trimStart()&&previousLine&&line.index-previousLine.index-previousLine[0].length<=2){
+    start=previousLine.index
+    value=earlier.slice(start,line.index+value.length)
+   }
+   previousLine=line
+   const referenced=numbered&&/[=≈∝⇒]/.test(value)
+   const premise=/定义|记为|假设|条件|设|令|取|忽略|近似|边界|满足/.test(value)
+   const formula=/[=≈∝⇒]|\\(?:approx|equiv|simeq)/.test(value)
+   if(!referenced&&(!premise&&!formula||i<page-2))continue
+   const shared=(value.match(/\\[a-zA-Z]+|[A-Za-zα-ωΑ-Ω]/g)||[]).some(s=>symbols.has(s))
+   if(!referenced&&!shared&&(!premise||end-line.index>1200))continue
+   const score=(referenced?100:0)+(premise?5:0)+(shared?4:0)-(page-i)*2
+   const length=Math.min(value.length,550)
+   let offset=start+(referenced?value.length-length:0)
+   let stop=offset+length
+   if(/[\uDC00-\uDFFF]/.test(text[offset]))offset++
+   if(/[\uD800-\uDBFF]/.test(text[stop-1]))stop--
+   candidates.push({i,offset,score,text:text.slice(offset,stop),
+    role:referenced?'引用公式':premise?'定义与条件':'前置公式'})
+  }
+ }
+ candidates.sort((a,b)=>b.score-a.score||b.i-a.i||b.offset-a.offset)
+ const base=sources.length
+ for(const item of candidates){
+  if(sources.length>=base+2)break
+  add(item.i,item.offset,item.text,item.role)
+ }
+ if(before.trim().length<120&&page>0&&!sources.some(s=>s.page===page)){
+  const previous=doc.pages[page-1]
+  const text=previous.raw??previous.text
+  const tail=text.slice(-400).replace(/^[\uDC00-\uDFFF]/,'')
+  if(!/^(目录|参考文献)/.test(tail.trim()))add(page-1,text.length-tail.length,tail,'上页结尾')
+ }
+ return sources
+}

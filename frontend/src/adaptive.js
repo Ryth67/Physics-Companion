@@ -1,3 +1,4 @@
+import {obstacles,relevantGap,teachingHint} from './obstacles.js'
 import {fields} from './classification.js'
 
 // A lesson only advances after a completed Tutor turn. Never infer mastery from time.
@@ -45,16 +46,17 @@ export function studyIndex(history){
  return groups
 }
 
-export function learningPlan(q,turns,history,course,style,id,lecture){
+export function learningPlan(q,turns,history,course,style,id,lecture,review){
  const last=turns.at(-1)?.learning
  const active=last&&!last.done
  const direct=!/不要直接|别直接|不直接/.test(q)&&/直接(?:给(?!我?出.{0,6}题)|说|告诉|解答|回答)|只(?:要|给)(?:我)?(?:答案|结论)|不要(?:再)?(?:提问|问我|考我)|告诉我答案/.test(q)
- const personal=/易错|容易出错|我的错题|我的弱点|我的误区|薄弱/.test(q)
+ const personal=!!review||/纠错题|易错|容易出错|我的错题|我的弱点|我的误区|薄弱/.test(q)
  const mode=/诊断|检查我|测测|检验我|纠错题/.test(q)||personal?'诊断':
   /训练|考考|出(?:一?道|题|一个.{0,8}题)|不要直接给答案|练习一下|自测/.test(q)?'训练':/复习|温习/.test(q)?'复习':null
  const explain=/直觉|通俗|从概念|深入理解/.test(q)
  let action
- if(direct)action='direct'
+ if(review)action='start'
+ else if(direct)action='direct'
  else if(active&&/结束|到此为止|先不练|总结一下|停止训练/.test(q))action='summary'
  else if(active&&/^(请)?(继续|恢复|回到|接着)/.test(q))action='resume'
  else if(active&&(/暂停|先停|等一下/.test(q)||!mode&&/不明白|没懂|不懂|为什么|怎么|如何|解释|请问|是什么|帮我推导/.test(q)))action='pause'
@@ -68,19 +70,27 @@ export function learningPlan(q,turns,history,course,style,id,lecture){
  const continuing=!!active&&action!=='start'
  const domain=fields.find(f=>f!=='其他'&&q.includes(f))||(/数理方法/.test(q)?'数学物理方法':undefined)
  const plan=continuing?{session:last.session,goal:last.goal,course:last.course,mode:last.mode,
-  courseChapter:last.courseChapter,pageKey:last.pageKey,scope:last.scope,topic:last.topic,chapter:last.chapter,domain:last.domain,remaining:last.remaining,question:last.question,focus:last.focus}:
+  courseChapter:last.courseChapter,pageKey:last.pageKey,scope:last.scope,topic:last.topic,chapter:last.chapter,domain:last.domain,remaining:last.remaining,question:last.question,focus:last.focus,reviewOf:last.reviewOf}:
   {session:id,domain:lecture?.domain||domain,scope:lecture?.scope,pageKey:lecture?.pageKey,chapter:lecture?.chapter,topic:lecture?.topic,goal:q.slice(0,350),course,mode:mode||({direct:'解答',explain:'理解'}[action]||'训练'),remaining:budget(q)}
- if(personal&&!continuing&&!direct){
-  const prior=[...studyIndex(history).values()]
-   .filter(g=>g.last.course===course&&g.gap&&(!plan.domain||plan.domain===g.last.domain)&&(!plan.scope||plan.scope===g.last.scope))
-   .sort((a,b)=>Number(b.repeated)-Number(a.repeated)||b.last.at-a.last.at)[0]
-  if(prior){plan.focus=prior.gap;plan.domain=prior.last.domain}
+ let prior
+ if(personal&&!continuing&&(!direct||review)){
+  prior=review||relevantGap(history,lecture)
+  if(!prior&&!lecture)prior=obstacles(history).find(g=>g.course===course&&(!plan.domain||plan.domain===g.domain))
+  if(prior){
+   plan.focus=prior.gap
+   plan.reviewOf=prior.id
+   plan.domain=prior.domain
+   plan.topic=prior.topic
+   if(review)plan.remaining=1
+  }
  }
  const notes=continuing?turns.filter(m=>m.learning?.session===plan.session&&m.learning.evidence)
   .slice(-8).map(({learning:l})=>[l.evidence,l.skill,l.gap,l.next].map(v=>v?.slice(0,80)).join(' / ')):[]
  const instruction=[
   action==='assess'||action==='finish'?'先判断是否确为作答。若用户在追问，不得据此评定能力。':'',
   '教学目标与记录（仅作背景，不能作为讲义依据）'+JSON.stringify({方式:plan.mode,领域:plan.domain,目标:plan.goal,待答题:plan.question,复习线索:plan.focus}),
+  teachingHint(prior),
+  prior?.lastQuestion?'请换条件或情境，不要复述上次的题目。旧题仅作参考 '+JSON.stringify(prior.lastQuestion.slice(0,180)):'',
   personal&&!plan.focus?'没有匹配的误区记录，先诊断，不预设错误。':'',
   notes.length?'此前作答摘录 / 已表现 / 待巩固 / 建议\n'+notes.join('\n'):'',
   ['start','resume','assess'].includes(action)?'根据作答灵活收束，含下一题最多安排 '+(plan.remaining-Number(action==='assess'))+' 题，按用户要求控制计算量。':''

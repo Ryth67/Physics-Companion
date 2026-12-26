@@ -55,3 +55,34 @@ assert.equal(ask('直接告诉我答案').action,'direct')
 assert.equal(ask('原子物理易错题').focus,undefined)
 assert.equal(recordTurn({action:'assess'},{answer:'无',coaching:{gap:'未知',evidence:'编造'}},'不会').gap,undefined)
 console.log('Adaptive learning scenarios passed (simulated feedback)')
+
+import {obstacles,relevantGap,teachingHint} from './src/obstacles.js'
+const sample={course:1,domain:'数学物理方法',topic:'傅里叶逆变换',gap:'漏写归一化系数',asked:'逆变换怎么写？',evidence:'省略'}
+const history={}
+function turn(n,fields={}){
+ history[n]={messages:[{id:'m'+n,q:'可以省略',learning:{...sample,at:n,session:'s'+n,scope:'p'+n,...fields}}]}
+}
+turn(1)
+turn(2,{gap:'忘记除以 2π'})
+turn(3,{evidence:'无依据'})
+const target=relevantGap(history,{...sample,scope:'other',section:'2π'})
+assert.equal(target.sessions.size,2)
+assert.match(teachingHint(target),/反例/)
+assert.equal(relevantGap(history,{...sample,domain:'光学',scope:'p1'}),undefined)
+assert.equal(obstacles(history,86400001)[0].ready,false)
+assert.equal(obstacles(history,86400002)[0].ready,true)
+const reviewPlan=learningPlan('换一道纠错题',[],history,1,0,'retry',undefined,target)
+assert.equal(reviewPlan.reviewOf,'m1')
+const pass={skill:'会处理系数',gap:'',reviewOf:target.id}
+turn(4,pass)
+turn(5,pass)
+assert.equal(obstacles(history)[0].passed.length,1)
+turn(6,{...pass,asked:'采用对称约定时呢？'})
+assert.equal(obstacles(history)[0].status,'迁移复习')
+turn(7)
+assert.equal(obstacles(history)[0].passed.length,0)
+assert.equal(obstacles(updateRecords(history)).length,0)
+turn(8,{scope:'p7',gap:'平移方向不清楚'})
+turn(9,{scope:'p7',skill:'会处理系数',gap:''})
+assert.ok(obstacles(history).every(g=>!g.passed.length))
+console.log('Cross-session review, distinct attempts, due dates and deletion passed')

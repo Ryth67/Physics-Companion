@@ -1,16 +1,27 @@
 import React,{useState} from 'react'
+import {obstacles} from './obstacles'
 import {ConfirmRemoval} from './Manage'
 import {studyIndex,updateRecords} from './adaptive'
 
-export default function LearningRecords({history,change,busy}){
+export default function LearningRecords({history,change,busy,review}){
  const [confirm,setConfirm]=useState(false)
  const rows=Object.values(history).flatMap(c=>c.messages.filter(m=>m.learning))
   .sort((a,b)=>b.learning.at-a.learning.at)
  if(!rows.length)return null
  const groups=studyIndex(history)
+ const queue=obstacles(history)
  return <details className="learningRecords">
   <summary>学习记录</summary>
   <p>仅保存在本地对话中。导师判断可修改，复习易错点时会参考同课程的记录。</p>
+  {queue.length>0&&<section className="reviewQueue">
+   <strong>跨会话复习</strong>
+   {queue.map(item=><div key={item.id}>
+    <b>{item.tag||item.topic||item.domain||'复习'} · {item.status}</b>
+    <p>{item.gap}</p>
+    <span>{item.sessions.size} 次训练 · {item.misses} 次记录 · {item.ready?'今天复习':new Date(item.due).toLocaleDateString()+' 复习'}</span>
+    {review&&<button disabled={busy} onClick={()=>review(item)}>换一道题</button>}
+   </div>)}
+  </section>}
   <button disabled={busy} onClick={()=>setConfirm(true)}>清除学习记录</button>
   {confirm&&<ConfirmRemoval names={[]} title="清除学习记录" detail="清除全部训练进度和学习标注，保留对话原文、讲义及个人推导。" busy={busy} confirmLabel="确认清除"
    onClose={()=>setConfirm(false)} onConfirm={()=>{change(old=>updateRecords(old));setConfirm(false)}}/>}

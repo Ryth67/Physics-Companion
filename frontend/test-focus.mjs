@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict'
 import {createServer} from 'vite'
-import {neighborhood,localQuestions} from './src/focus.js'
+import {neighborhood,localQuestions,derivationSources} from './src/focus.js'
 
+import {scriptHints,auditText,rectangle} from './src/recognition.js'
+const glyph=(str,x,y,height)=>({str,width:9,height,transform:[height,0,0,height,x,y]})
+assert.deepEqual(scriptHints([glyph('u',0,3,10),glyph('xx',10,0,6),glyph('a',22,3,10),glyph('2',31,8,6)]),['u_{xx}','a^{2}'])
+assert.deepEqual(scriptHints([glyph('x',0,3,10),glyph('2',10,3,7)]),[])
+assert.deepEqual(rectangle({x:.75,y:.5},{x:.25,y:.25}),{x:.25,y:.25,width:.5,height:.25})
+assert.ok(auditText('$u_{xx','-u').some(x=>x.includes('减号')))
+assert.equal(auditText('$u_{xx','-u').length,4)
+assert.deepEqual(auditText('$u_{xx}$'),[])
 const vite=await createServer({server:{middlewareMode:true,hmr:false},appType:'custom'})
 try{
  const {sourceFor}=await vite.ssrLoadModule('/src/contextBuilder.js')
@@ -33,6 +41,16 @@ try{
   assert.equal(lectureAt([doc],loc),undefined)
   assert.ok(!fragments.some(f=>currentSource([doc],f)))
  }
+ const pages=['设 x 为位置坐标\nF(k)=∫f(x)exp(-ikx) dx  (2.1)','另一页','由式（2.1）得 G(k)=F(k-a)'].map(raw=>({raw,text:raw}))
+ const cross={id:'book',revision:'v',pages,course:1,chapter:2,name:'讲义'}
+ const selection={offset:pages[2].raw.indexOf('G'),length:11}
+ const sources=derivationSources(cross,2,selection)
+ assert.ok(sources.some(s=>s.page===1&&s.role==='引用公式'&&s.text.startsWith('F(k)')))
+ assert.ok(sources.every(s=>pages[s.page-1].raw.slice(s.offset,s.offset+s.text.length)===s.text))
+ const split=[{raw:'定义 F(k)=1\n  (2.1)',quality:'识别存疑'},pages[2]]
+ assert.ok(derivationSources({pages:split},1,selection).some(s=>s.origin==='识别存疑'&&s.role==='引用公式'&&s.text.includes('F(k)')))
+ const crossRefs=sourceFor([cross],{attachment:'book',revision:'v',page:2,selection},'为什么').fragments
+ assert.ok(crossRefs.some(f=>f.page===1)&&crossRefs.every(f=>currentSource([cross],f)))
  const raw='😀'+'前'.repeat(399)+'x'+'后'.repeat(239)+'😀'
  const focus=neighborhood(raw,{offset:401,length:1})
  assert.ok(focus.before.isWellFormed()&&focus.after.isWellFormed())

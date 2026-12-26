@@ -1,4 +1,4 @@
-import {neighborhood} from './focus'
+import {derivationSources} from './focus'
 import {concepts,retrieve,prerequisites,documentVersion,norm} from './search'
 import {chunksFor} from './chunks'
 import {courses} from './data'
@@ -11,7 +11,7 @@ export function sourceFor(docs,chat,q){
  const pinned=docs.find(d=>d.id===chat.attachment)
  if(chat.attachment&&(!pinned||chat.revision&&chat.revision!==documentVersion(pinned)))return empty
  const selected=chat.pinned?.length?chat.pinned:Number.isInteger(chat.page)?[chat.page]:[]
- const complex=chat.deep||chat.construction||chat.cross||selected.length>1||q.length>60||/推导|证明|比较|联系|边界|联立|跨页|对比|derive|prove|compare/i.test(q)
+ const complex=!!chat.selection||chat.deep||chat.construction||chat.cross||selected.length>1||q.length>60||/推导|证明|比较|联系|边界|联立|跨页|对比|derive|prove|compare/i.test(q)
  const limit=complex?8:4
  const strategy=chat.deep?'deep':chat.level===0?'basic':chat.level===2?'rigor':'lecture'
  const eligible=docs.filter(d=>!d.src||d===pinned||!pinned)
@@ -62,11 +62,10 @@ export function sourceFor(docs,chat,q){
   }
   if(!chosen.length)return empty
   if(chat.selection){
-   const i=indices[0],{offset,length}=chat.selection
-   const page=pinned.pages[i]
-   const {before,after}=neighborhood(page.raw??page.text,chat.selection)
-   for(const [excerpt,start,reason] of [[before,offset-before.length,'选段前文'],[after,offset+length,'选段后文']]){
-    include(pinned,{i,offset:start,excerpt,fragmentId:[pinned.id,documentVersion(pinned),i+1,start,excerpt.length,'near'].join(':')},reason)
+   for(const part of derivationSources(pinned,indices[0],chat.selection).slice(1)){
+    const {page,offset,text,role}=part
+    include(pinned,{i:page-1,offset,excerpt:text,
+     fragmentId:[pinned.id,documentVersion(pinned),page,offset,text.length,'near'].join(':')},role)
    }
   }
  }

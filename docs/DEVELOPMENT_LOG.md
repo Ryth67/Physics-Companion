@@ -1,5 +1,12 @@
 # 开发日志
 
+## 2026-12-27 · v0.11.0 跨会话复习、跨页推导与局部转录
+
+- frontend/src/obstacles.js 按现存作答和人工标注生成复习队列。adaptive、LearningRecords、App、lecture 与 archive 接入复习关联、换题和个性化提示。避免另存个人档案，清除记录后重算。
+- focus、contextBuilder、PhysicsTools 与 backend/physics.py 共用讲义片段顺序，优先找式号和定义，核对每步短引文。预测问句不合格时保留有效推导。Region、Library、documents、recognition 与 style 支持 PDF 框选、本机与在线草稿、字形提示和符号变化检查。
+- 前端 npm test、Vite 生产构建、离线嵌入、候选包检查通过，后端 41 项测试通过。Chromium 模拟接口回归通过。另用合成弦振动 PDF 验证框选、取消授权、仅发送框内 JPEG、局部替换与保存，用模拟学习记录验证单题复习和作答回写。未上传个人材料。
+- 归类依赖关键词和已有记录。短引文匹配无法校验物理逻辑，复杂排版仍需人工看原页。未调用付费服务或实测 Windows OCR。下一步参照 TODO 用真实课程样本评估错因关联、跨页推理及符号识别。
+
 ## 2026-12-27 · v0.10.0 公式学习与物理复核
 
 - frontend/src 的 focus、lecture、contextBuilder 与 PhysicsTools 共享选区窗口。App、Reader、Library、documents 支持图片转录、人工校对与阅读转录。backend/app.py、physics.py 使用按需模型请求，视觉服务独立配置。同步环境模板、打包清单、版本和手册。官网和 Atomic Lab 未变动。

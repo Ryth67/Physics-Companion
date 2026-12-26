@@ -49,6 +49,7 @@ async function exercise(){
    selection.addRange(range)
    await wait('.reader .promptRow button',n=>n?.title.includes('「G(k)=F(k-a)」'))
    await click('.reader .focusAction')
+   await wait('.reader .focusStep summary',n=>n?.textContent.includes('选段'))
    await wait('.reader .focusHints',n=>n?.textContent.includes('合并指数'))
    await click('.reader .promptRow button')
    await wait('article',n=>n?.textContent.includes('平移方向如何确定'))
@@ -94,6 +95,7 @@ async function exercise(){
    await click('.learningRecords form button')
    const records=()=>Object.values(JSON.parse(localStorage.getItem('pc-conversations'))).flatMap(c=>c.messages)
    await wait('article',()=>records().some(m=>m.learning?.gap==='复习变化率'))
+   await wait('.reviewQueue',n=>n?.textContent.includes('复习变化率'))
    await click('.learningRecords > button')
    await click('.learningRecords .confirmRemoval')
    await wait('article',()=>records().some(m=>m.q==='等于速度')&&!records().some(m=>m.learning))
@@ -151,8 +153,8 @@ const server=createServer(async(req,res)=>{
   if(req.url==='/api/status')return res.end(JSON.stringify({configured:true,host:'mock',destination:'demo',model:'deepseek-flash'}))
   if(req.url==='/api/focus'){
    const job=JSON.parse(body)
-   if(job.selection!=='G(k)=F(k-a)'||!job.before.includes('频域平移'))return res.end('{}')
-   return res.end(JSON.stringify({step:'合并指数',questions:['G(k)=F(k-a) 的平移方向如何确定？']}))
+   if(job.selection!=='G(k)=F(k-a)'||!job.sources.some(s=>s.text.includes('频域平移')))return res.end('{}')
+   return res.end(JSON.stringify({step:'合并指数',steps:[{source:1,quote:job.selection,reason:'核对频移'}],questions:['G(k)=F(k-a) 的平移方向如何确定？']}))
   }
   if(req.url==='/api/physics-review'){
    if(!JSON.parse(body).answer.includes('平移方向'))return res.end('{}')

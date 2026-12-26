@@ -1,6 +1,6 @@
 # 项目概览
 
-[正式官网 v0.1.3](https://ryth67.github.io/Physics-Companion/) · [部署与回退](../site/README.md) · [新增实验](../site/PLAYGROUND.md)。官网独立发布，学习应用 v0.10.0 为源码验收版。
+[正式官网 v0.1.3](https://ryth67.github.io/Physics-Companion/) · [部署与回退](../site/README.md) · [新增实验](../site/PLAYGROUND.md)。官网独立发布，学习应用 v0.11.0 为源码验收版。
 
 ## 独立官网 0.1.3
 
